@@ -1,7 +1,7 @@
 <script>
-	const courses = [
+	const subjects = [
 		{
-			name: '💻 Computer Science',
+			name: 'computer science',
 			classes: [
 				{ name: 'Algorithm Engineering', number: '6.5060' },
 				{ name: 'Computer Language Engineering', number: '6.110' },
@@ -14,7 +14,7 @@
 			]
 		},
 		{
-			name: '✖️ Math',
+			name: 'math',
 			classes: [
 				{ name: 'Elliptic Curves', number: '18.783' },
 				{ name: 'Algebraic Combinatorics', number: '18.212' },
@@ -24,39 +24,67 @@
 			]
 		},
 		{
-			name: '🎨 Humanities',
+			name: 'humanities',
 			classes: [
-				{ name: 'Chinese Calligraphy', number: '21G.111' },
-				{ name: 'IAP Chinese Abroad', number: '21G.S04' },
+				{ name: 'Calligraphy', number: '21G.111' },
+				{ name: 'Taiwan Abroad', number: '21G.S04' },
 				{ name: 'Infant and Early Childhood Cognition', number: '9.85' },
 				{ name: 'Computational Psycholinguistics', number: '9.19' },
 				{ name: 'Introduction to Western Music', number: '21M.011' },
-				{ name: 'Dynastic China', number: '21H.151' },
-				{ name: 'Chinese VI', number: '21G.106' }
+				{ name: 'Dynastic China', number: '21H.151' }
 			]
 		}
 	];
 </script>
 
-<section class="layout-md">
-	<p class="text-2xl mb-5">some of my favorite classes! 📚</p>
-	<hr />
-	{#each courses as subject (subject)}
-		<div
-			class="hover:bg-amber-100 transition-transform hover:scale-105 p-4 rounded-lg transition-colors"
-		>
-			<p class="text-xl">{subject.name}</p>
-			<div class="ml-10 text-lg">
-				<ul class="list-disc">
-					{#each subject.classes as course (course)}
-						<li>
-							{course.name}
-							<span class="float-right text-neutral-500 sm:hidden">{course.number}</span>
-						</li>
-					{/each}
-				</ul>
-			</div>
-		</div>
-		<hr />
+<svelte:head>
+	<title>classes · Vishaal Ram</title>
+</svelte:head>
+
+<main class="page">
+	<h1>classes</h1>
+	<p class="faint">some of my favorite classes.</p>
+	{#each subjects as subject (subject.name)}
+		<section>
+			<h2>{subject.name}</h2>
+			<ul>
+				{#each subject.classes as course (course.number)}
+					<li>
+						<span>{course.name}</span>
+						<span class="leader"></span>
+						<span class="faint">{course.number}</span>
+					</li>
+				{/each}
+			</ul>
+		</section>
 	{/each}
-</section>
+</main>
+
+<style>
+	section {
+		margin-top: 3rem;
+	}
+
+	h2 {
+		margin-bottom: 0.75rem;
+		color: var(--accent);
+	}
+
+	ul {
+		list-style: none;
+	}
+
+	li {
+		display: flex;
+		align-items: baseline;
+		gap: 0.75rem;
+	}
+
+	/* a dotted rule running from the class to its number, like a contents page */
+	.leader {
+		flex: 1;
+		min-width: 1rem;
+		border-bottom: 1px dotted var(--faint);
+		opacity: 0.6;
+	}
+</style>

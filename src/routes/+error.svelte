@@ -1,11 +1,20 @@
 <script>
-	import { page } from '$app/stores';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 </script>
 
-<div class="layout-md">
-	<div class="pt-14 pb-40 sm:pt-20 sm:pb-80 text-xl flex justify-center items-center">
-		<span class="font-medium">{$page.status}</span>
-		<div class="mx-4 h-8 border-l border-black" />
-		{$page.error?.message}
-	</div>
-</div>
+<svelte:head>
+	<title>{page.status} · Vishaal Ram</title>
+</svelte:head>
+
+<main class="page">
+	<h1>{page.status}</h1>
+	<p class="faint">{page.error?.message.toLowerCase()}. this one flew off.</p>
+	<p><a href={resolve('/')}>back to the cliff</a></p>
+</main>
+
+<style>
+	p + p {
+		margin-top: 2.5rem;
+	}
+</style>

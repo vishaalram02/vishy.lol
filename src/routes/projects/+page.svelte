@@ -1,10 +1,7 @@
 <script>
-	import Project from './Project.svelte';
-
 	const projects = [
 		{
 			name: 'decafe',
-			emoji: '☕',
 			tags: ['NextJS/TS', 'Flask'],
 			header: 'My decaf compiler IR visualizer!',
 			description:
@@ -14,16 +11,15 @@
 		},
 		{
 			name: 'seamless-chat',
-			emoji: '🌎',
 			tags: ['Modal', 'FastAPI', 'SvelteKit/TS'],
 			header: 'A multilingual chat room!',
-			description: "A distributed translation app with with real-time speech-to-speech translation powered by SeamlessM4T-V2. Deployed severless on <a href='https://modal.com' target='_blank'><i>Modal</i></a> with H100 GPUs. Check out the <a href='https://modal.com/docs/examples/seamless-chat' target='_blank'><i>blog post</i></a>.",
+			description:
+				"A distributed translation app with with real-time speech-to-speech translation powered by SeamlessM4T-V2. Deployed severless on <a href='https://modal.com' target='_blank'>Modal</a> with H100 GPUs. Check out the <a href='https://modal.com/docs/examples/seamless-chat' target='_blank'>blog post</a>.",
 			link: 'https://seamless.modal.chat',
 			source: 'https://github.com/modal-labs/seamless-chat'
 		},
 		{
 			name: 'juzi',
-			emoji: '🍊',
 			tags: ['SvelteKit/TS', 'Redis', 'Vercel'],
 			header: 'An LLM Chinese sentence parser!',
 			description:
@@ -33,7 +29,6 @@
 		},
 		{
 			name: 'pigeon',
-			emoji: '🐦',
 			tags: ['React', 'Flask', 'Redis'],
 			header: 'A RAG Email Assistant! (HackHarvard 2023)',
 			description:
@@ -43,7 +38,6 @@
 		},
 		{
 			name: 'qstack',
-			emoji: '✔️',
 			tags: ['React/TS', 'Flask', 'Auth0'],
 			header: 'A hackathon helpqueue platform!',
 			description:
@@ -53,7 +47,6 @@
 		},
 		{
 			name: 'evil-connections',
-			emoji: '😈',
 			tags: ['SvelteKit/TS'],
 			header: '😈 very evil 😈',
 			description:
@@ -63,8 +56,7 @@
 		},
 		{
 			name: 'vishy.lol',
-			emoji: '🐧',
-			tags: ['SvelteKit/JS', 'TailwindCSS'],
+			tags: ['SvelteKit/JS'],
 			header: 'This website ‼️',
 			description:
 				'Woah where am I? My lightweight personal website powered by Svelte! No unnecessary packages and plugins needed :0',
@@ -73,7 +65,6 @@
 		},
 		{
 			name: 'blendai',
-			emoji: '🖌️',
 			tags: ['React/TS', 'Flask', 'Pytorch'],
 			header: 'A text-based image editor! (HTN 2022)',
 			description:
@@ -83,7 +74,6 @@
 		},
 		{
 			name: 'multimine',
-			emoji: '💣',
 			tags: ['React/JS', 'Express', 'MongoDB', 'SocketIO'],
 			header: 'Minesweeper live !! (MIT Weblab 2022)',
 			description:
@@ -94,11 +84,36 @@
 	];
 </script>
 
-<section class="layout-md">
-	<p class="text-2xl mb-5">Here are some projects I've worked on for fun or at hackathons! 💻</p>
-	<hr />
-	{#each projects as data (data)}
-		<Project {data} />
-		<hr />
-	{/each}
-</section>
+<svelte:head>
+	<title>projects · Vishaal Ram</title>
+</svelte:head>
+
+<main class="page">
+	<h1>projects</h1>
+	<p class="faint">some things i've worked on for fun or at hackathons.</p>
+	<ul class="entries">
+		{#each projects as project (project.name)}
+			<li>
+				<div>
+					<header>
+						<h2><a href={project.link} target="_blank" rel="noreferrer">{project.name}</a></h2>
+						<a class="faint" href={project.source} target="_blank" rel="noreferrer">source</a>
+					</header>
+					<p>{project.header}</p>
+					<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+					<p class="faint">{@html project.description}</p>
+					<p class="faint tags">{project.tags.join(' · ')}</p>
+				</div>
+				<a href={project.link} target="_blank" rel="noreferrer" tabindex="-1" aria-hidden="true">
+					<img alt="" loading="lazy" src="/images/projects/{project.name}.png" />
+				</a>
+			</li>
+		{/each}
+	</ul>
+</main>
+
+<style>
+	.tags {
+		margin-top: 0.4rem;
+	}
+</style>

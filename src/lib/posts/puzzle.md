@@ -1,6 +1,3 @@
-<div style="text-align: center">
-    <h1>dev notes: hackmit puzzle 2023</h1>
-</div>
 <p align="center">
     <img style="width: 50%" src="/images/blog/puzzle.png">
 </p>

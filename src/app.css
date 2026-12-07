@@ -1,28 +1,193 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
-@layer base {
-	@font-face {
-		font-family: overfont;
-		size-adjust: 150%;
-		src: url(/fonts/LiveOverfont.woff) format('woff');
-	}
-	@font-face {
-		font-family: mabry;
-		src: url(/fonts/MabryPro-Regular.woff) format('woff');
-	}
+@font-face {
+	font-family: 'Geist Mono';
+	src: url(/fonts/GeistMono.woff2) format('woff2');
+	font-weight: 100 900;
+	font-display: swap;
 }
-@layer components {
-	.layout-md {
-		@apply max-w-[768px] mx-auto px-4 font-mabry;
-	}
+
+@font-face {
+	font-family: 'Mabry';
+	src: url(/fonts/MabryPro-Regular.woff) format('woff');
+	font-display: swap;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+/* Scrollbars are a slim bar in the page's own ink, with no track. */
+* {
+	scrollbar-width: thin;
+	scrollbar-color: color-mix(in srgb, var(--text) 30%, var(--paper)) transparent;
+}
+
+/* Typed, so the inks themselves can animate and everything mixed from them follows.
+   Their values come from the palette, set on :root by the layout. */
+@property --paper {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
+@property --text {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
+@property --orb {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: transparent;
+}
+
+:root {
+	/* Day to night: the paper darkens the whole way while the ink flips quickly in
+	   the middle, so words are never grey on grey for long. */
+	transition:
+		--paper var(--dusk) linear,
+		--orb var(--dusk) linear,
+		--text 0.5s linear calc(var(--dusk) / 2 - 0.25s);
+	--mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+	--sans: 'Mabry', system-ui, sans-serif;
+	--faint: color-mix(in srgb, var(--text) 55%, var(--paper));
+	--rule: color-mix(in srgb, var(--text) 18%, var(--paper));
+	--header: 4.5rem;
+	--gutter: clamp(1.5rem, 5vw, 4.5rem);
+	/* matches the time the sun takes to set in the scene */
+	--dusk: 2.4s;
+	color-scheme: light;
+}
+
+:root[data-theme='night'] {
+	color-scheme: dark;
 }
 
 html {
-	@apply motion-safe:scroll-smooth bg-amber-50;
+	background: var(--paper);
+	color: var(--text);
+	font-family: var(--mono);
+	font-size: 13px;
+	line-height: 1.75;
+	-webkit-text-size-adjust: 100%;
+	overscroll-behavior-y: none;
+	/* the sliver of page that ends up under a scrollbar; see body */
+	overflow-x: clip;
 }
 
+/* Every page is laid out across the whole window, scrollbar or not, so one that scrolls
+   lines up with one that doesn't. The scrollbar lies over the right margin. */
 body {
-	@apply py-20;
+	width: 100vw;
+	margin: 0;
+	min-height: 100svh;
+}
+
+h1,
+h2,
+h3,
+p,
+ul {
+	margin: 0;
+	padding: 0;
+	font-size: inherit;
+	font-weight: inherit;
+}
+
+a {
+	color: inherit;
+	text-decoration: underline;
+	text-decoration-color: var(--faint);
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.3em;
+}
+
+a:hover {
+	color: var(--accent);
+	text-decoration-color: currentColor;
+}
+
+/* The reading pages: one column, plenty of paper. */
+.page {
+	max-width: calc(42rem + 2 * var(--gutter));
+	margin: 0 auto;
+	padding: clamp(2.5rem, 9vh, 5rem) var(--gutter) 6rem;
+}
+
+.page > h1 {
+	font-size: 22px;
+	line-height: 1.3;
+	margin-bottom: 0.5rem;
+}
+
+.faint {
+	color: var(--faint);
+}
+
+.entries {
+	list-style: none;
+	margin-top: 2.5rem;
+}
+
+.entries li {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 14rem;
+	gap: 2.5rem;
+	align-items: start;
+	padding: 2rem 0;
+	border-top: 1px solid var(--rule);
+}
+
+.entries div {
+	display: grid;
+	gap: 0.4rem;
+}
+
+.entries header {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 1rem;
+}
+
+.entries h2 a {
+	text-decoration: none;
+}
+
+.entries h2 a::after {
+	content: ' →';
+	color: var(--accent);
+}
+
+.entries h2 a[target='_blank']::after {
+	content: ' ↗';
+}
+
+.entries img {
+	display: block;
+	width: 100%;
+	border: 1px solid var(--rule);
+}
+
+.entries a:hover img {
+	border-color: var(--faint);
+}
+
+@media (max-width: 640px) {
+	.entries li {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1.25rem;
+	}
+}
+
+::selection {
+	background: var(--accent);
+	color: var(--paper);
+}
+
+:focus-visible {
+	outline: 1px solid var(--accent);
+	outline-offset: 3px;
 }

@@ -1,22 +1,27 @@
 <script>
-	import Post from './Post.svelte';
-	const Posts = [
-		{
-			name: 'puzzle',
-			emoji: '🎈',
-			header: 'dev notes: hackmit puzzle 2023',
-			date: 'Aug 12, 2023',
-			tags: ['CTF Writeup', 'HackMIT'],
-			description:
-				"Can we save Rurl from the HackXAI headquarters? My experience running HackMIT's annual admissions CTF challenge, and what I learned along the way!"
-		}
-	];
+	import { resolve } from '$app/paths';
+	import { posts } from '#lib/posts/index.js';
 </script>
 
-<section class="layout-md">
-	<hr />
-	{#each Posts as data (data)}
-		<Post {data} />
-		<hr />
-	{/each}
-</section>
+<svelte:head>
+	<title>blog · Vishaal Ram</title>
+</svelte:head>
+
+<main class="page">
+	<h1>blog</h1>
+	<ul class="entries">
+		{#each posts as post (post.slug)}
+			{@const href = resolve('/blog/[post]', { post: post.slug })}
+			<li>
+				<div>
+					<h2><a {href}>{post.title}</a></h2>
+					<p class="faint">{post.date} · {post.tags.join(' · ')}</p>
+					<p>{post.description}</p>
+				</div>
+				<a {href} tabindex="-1" aria-hidden="true">
+					<img alt="" src="/images/blog/{post.slug}.png" />
+				</a>
+			</li>
+		{/each}
+	</ul>
+</main>

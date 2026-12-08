@@ -95,6 +95,19 @@
 	<div class="words" bind:this={text}>
 		{@render children()}
 	</div>
+	<div class="placard">
+		<button type="button" aria-label="about this picture" aria-describedby="placard">
+			<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
+				<circle cx="8" cy="8" r="7.5" />
+				<path d="M8 7.25v4.25" stroke-linecap="round" />
+				<circle cx="8" cy="4.75" r="0.5" fill="currentColor" />
+			</svg>
+		</button>
+		<p id="placard" role="tooltip">
+			<span>puffins on a cliff</span>
+			inspired by my trip to Iceland hiking the Laugavegur trail
+		</p>
+	</div>
 </div>
 
 <style>
@@ -118,6 +131,63 @@
 		max-width: 31rem;
 		box-sizing: content-box;
 		padding: calc(var(--header) + clamp(1rem, 7vh, 5rem)) var(--gutter) 0;
+	}
+
+	/* The picture's title, behind a small mark in the corner of the rock that mirrors
+	   the orb in the header. */
+	.placard {
+		position: absolute;
+		right: var(--gutter);
+		bottom: calc((var(--header) - 1.15rem) / 2);
+	}
+
+	button {
+		display: block;
+		/* a comfortable target around a small mark */
+		margin: -0.75rem;
+		padding: 0.75rem;
+		border: 0;
+		background: none;
+		color: var(--foam);
+		opacity: 0.7;
+		transition: opacity 0.2s;
+	}
+
+	svg {
+		display: block;
+		width: 1.15rem;
+	}
+
+	[role='tooltip'] {
+		position: absolute;
+		right: 0;
+		bottom: calc(100% + 0.9rem);
+		width: max-content;
+		max-width: min(20rem, 100vw - 2 * var(--gutter));
+		padding: 0.7rem 0.9rem;
+		border: 1px solid var(--rule);
+		background: var(--paper);
+		color: var(--faint);
+		opacity: 0;
+		visibility: hidden;
+		transition:
+			opacity 0.2s,
+			visibility 0.2s;
+		pointer-events: none;
+	}
+
+	[role='tooltip'] span {
+		display: block;
+		color: var(--text);
+	}
+
+	button:is(:hover, :focus) {
+		opacity: 1;
+	}
+
+	button:is(:hover, :focus) + [role='tooltip'] {
+		opacity: 1;
+		visibility: visible;
 	}
 
 	/* On a tall screen the picture goes under the words; leave it room, and let

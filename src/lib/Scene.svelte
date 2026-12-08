@@ -97,10 +97,10 @@
 	</div>
 	<div class="placard">
 		<button type="button" aria-label="about this picture" aria-describedby="placard">
-			<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
-				<circle cx="8" cy="8" r="7.5" />
-				<path d="M8 7.25v4.25" stroke-linecap="round" />
-				<circle cx="8" cy="4.75" r="0.5" fill="currentColor" />
+			<svg viewBox="0 0 17 17" fill="none" stroke="currentColor" aria-hidden="true">
+				<circle cx="8.5" cy="8.5" r="7" />
+				<path d="M8.5 7.75v4.5" stroke-linecap="round" />
+				<circle cx="8.5" cy="5.25" r="0.5" fill="currentColor" />
 			</svg>
 		</button>
 		<p id="placard" role="tooltip">
@@ -133,19 +133,20 @@
 		padding: calc(var(--header) + clamp(1rem, 7vh, 5rem)) var(--gutter) 0;
 	}
 
-	/* The picture's title, behind a small mark in the corner of the rock that mirrors
-	   the orb in the header. */
+	/* The picture's title, behind a small mark in the corner of the rock. The mark is
+	   set in whole pixels so its thin lines stay sharp. */
 	.placard {
+		--inset: 20px;
 		position: absolute;
-		right: var(--gutter);
-		bottom: calc((var(--header) - 1.15rem) / 2);
+		right: var(--inset);
+		bottom: var(--inset);
 	}
 
 	button {
 		display: block;
 		/* a comfortable target around a small mark */
-		margin: -0.75rem;
-		padding: 0.75rem;
+		margin: -12px;
+		padding: 12px;
 		border: 0;
 		background: none;
 		color: var(--foam);
@@ -155,15 +156,16 @@
 
 	svg {
 		display: block;
-		width: 1.15rem;
+		width: 17px;
+		height: 17px;
 	}
 
 	[role='tooltip'] {
 		position: absolute;
 		right: 0;
-		bottom: calc(100% + 0.9rem);
+		bottom: calc(100% + 12px);
 		width: max-content;
-		max-width: min(20rem, 100vw - 2 * var(--gutter));
+		max-width: min(20rem, 100vw - 2 * var(--inset));
 		padding: 0.7rem 0.9rem;
 		border: 1px solid var(--rule);
 		background: var(--paper);

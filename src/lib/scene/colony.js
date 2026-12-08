@@ -20,9 +20,9 @@ const toward = (a, b) => ({ x: b.x - a.x, y: b.y - a.y, z: b.z - a.z });
  *
  * They mostly keep their own counsel: standing about, looking around, preening,
  * and every so often one goes for a fly and comes home. The pointer never pushes
- * a bird around. Being near one only stirs it, slowly: it perks up, glances
- * over, gets restless, and if the pointer lingers it decides for itself to fly.
- * For birds in the air the pointer is a faint pull on the loop they follow.
+ * a bird around. A bird near it glances over; the one it comes to rest on perks
+ * up, gets restless, and a couple of seconds later flies. For birds in the air
+ * the pointer is a faint pull on the loop they follow.
  *
  * In the air a puffin is flown like a small aeroplane: it has a heading, a
  * climb angle and a speed, and can only change them so fast, which is what
@@ -63,10 +63,13 @@ export function createColony(land, rnd) {
 	};
 	const loop = { ...home };
 	let clock = 0;
-	let hush = 0; // after the pointer has sent one bird up, a spell when it can't send another
+	let held = null; // the standing bird the pointer is resting on, if it is on one
+	let bidden = null; // a bird that was tapped: it goes even if the pointer then leaves
 	let caller = null; // the flying bird that is swinging past the pointer, if one is
 	let aloof = 3 + rnd() * 4; // until one next may
 	let lull = 2 + rnd() * 3; // until the next bird goes for a fly of its own accord
+	// how long the pointer rests on a bird before it goes: much the same every time, never quite
+	const patience = () => 1.3 + rnd() * 0.7;
 
 	const puffins = land.perches.map((perch) => {
 		const z = D * (1 / perch.scale - 1);
@@ -102,12 +105,13 @@ export function createColony(land, rnd) {
 			stroll: 0, // where it means to wander to
 			gait: 0,
 			stir: 0, // how restless the pointer has made it, 0 … 1
+			patience: patience(),
 			heed: 0, // how long the pointer has had its attention
 			nerve: 0.15 + rnd() * 0.4, // how long it takes to react
 			aside: false, // looking away for a moment
 			glance: 0, // until it next looks away, or back
 			cock: 0, // which way it tilts its head when curious
-			unbothered: 0, // for a while after landing, it ignores the pointer
+			staying: 0, // for a while after landing, it won't set off again of its own accord
 			breath: rnd() * 6,
 			hop: 0,
 			sway: 0,
@@ -140,6 +144,16 @@ export function createColony(land, rnd) {
 		return { dx, dy, far: hypot(dx, dy) / (u * seen.s), unit: u * seen.s };
 	};
 	const beside = (far) => smooth(22, 6, far) ** 2;
+	// The standing bird the pointer is on: the nearest within a body length or so.
+	function under() {
+		let found = null;
+		let nearest = (1.3 * B) / u;
+		for (const p of puffins) {
+			const { far } = reach(p);
+			if (p.state === 'perched' && far < nearest) [found, nearest] = [p, far];
+		}
+		return found;
+	}
 
 	// ---- flying ----
 
@@ -210,6 +224,7 @@ export function createColony(land, rnd) {
 		p.t = 0;
 		p.act = null;
 		p.hop = p.sway = 0;
+		p.patience = patience();
 	}
 
 	const lookOutToSea = (p) => ({
@@ -270,18 +285,13 @@ export function createColony(land, rnd) {
 	const update = {
 		perched(p, dt) {
 			const { dx, dy, far, unit } = reach(p);
-			p.unbothered -= dt;
+			p.staying -= dt;
 
-			// Near the pointer a bird watches it; only right beside it is the bird
-			// stirred, and slowly. Left alone, it settles again. After one has gone,
-			// the rest hold their nerve for a while.
+			// Near the pointer a bird watches it. The one the pointer rests on grows
+			// restless and then goes; left alone again first, it soon settles.
 			const noticed = attentive() ? smooth(40, 14, far) : 0;
-			const presence = attentive() && p.unbothered <= 0 ? beside(far) : 0;
-			p.stir = clamp(p.stir + (0.3 * presence - 0.06) * dt, 0, hush > 0 ? 0.85 : 1);
-			if (p.stir >= 1) {
-				hush = 6;
-				return takeOff(p);
-			}
+			p.stir = clamp(p.stir + (p === held ? dt / p.patience : -dt / 1.5), 0, 1);
+			if (p.stir >= 1) return takeOff(p);
 
 			// Watching: after a beat the head turns to the pointer and follows it,
 			// with a look away now and then so it never stares, and a tilt of the
@@ -496,17 +506,18 @@ export function createColony(land, rnd) {
 			// landed facing the rock: turn round to the view
 			p.state = 'perched';
 			p.idle = 2 + rnd() * 3;
-			p.unbothered = 4 + rnd() * 4;
+			p.staying = 4 + rnd() * 4;
 			p.gaze = lookOutToSea(p);
 		}
 	};
 
 	function step(dt) {
 		clock += dt;
-		hush -= dt;
 		aloof -= dt;
 		if (caller?.state !== 'fly') caller = null;
+		if (bidden?.state !== 'perched') bidden = null;
 		pointer.quiet += dt;
+		held = bidden ?? (attentive() ? under() : null);
 
 		// In the air the pointer is only a faint pull: the loop leans toward it,
 		// slowly, and drifts home when it goes quiet. It never leans into the rock.
@@ -518,10 +529,12 @@ export function createColony(land, rnd) {
 		loop.x += (Math.min(home.x + leanX, rim) - loop.x) * drift;
 		loop.y += (home.y + leanY - loop.y) * drift;
 
-		// Every so often, if the air is quiet, somebody goes for a fly.
+		// Every so often, if the air is quiet, somebody goes for a fly. Not while the
+		// pointer has a bird's attention, nor for a moment after.
+		if (held) lull = Math.max(lull, 4);
 		if ((lull -= dt) <= 0) {
 			lull = 6 + rnd() * 9;
-			const resting = puffins.filter((p) => p.state === 'perched' && p.unbothered <= 0);
+			const resting = puffins.filter((p) => p.state === 'perched' && p.staying <= 0);
 			const aloft = puffins.filter((p) => !grounded(p)).length;
 			if (resting.length && aloft < 2) takeOff(resting[Math.floor(rnd() * resting.length)]);
 		}
@@ -565,12 +578,13 @@ export function createColony(land, rnd) {
 		leave() {
 			pointer.quiet = Infinity;
 		},
-		/** A tap or click stirs the birds around it, as if the pointer had lingered there. */
+		/** A tap or click stirs the birds around it, and the one it lands on goes. */
 		press(x, y) {
 			Object.assign(pointer, { x, y, quiet: 0 });
 			for (const p of puffins) {
 				if (p.state === 'perched') p.stir = Math.min(0.85, p.stir + 0.5 * beside(reach(p).far));
 			}
+			bidden = under();
 		}
 	};
 }

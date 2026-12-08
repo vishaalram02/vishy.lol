@@ -194,6 +194,11 @@ export function buildLandscape(W, H, seed, words = { right: 0, bottom: 0 }) {
 	const far = 0.78; // how much smaller things are at the stack's distance
 	const stackTop = horizon - H * (portrait ? 0.07 : 0.1);
 	const stackFoot = horizon + (H - horizon) * 0.3;
+	// How far down the picture the water lies under something drawn at `scale`: the
+	// shore at the headland's distance, the stack's foot at the stack's, the horizon
+	// far out.
+	const steep = Math.log((stackFoot - horizon) / (shore - horizon)) / Math.log(far);
+	const waterAt = (scale) => horizon + (shore - horizon) * scale ** steep;
 	const stackX = W * (portrait ? 0.2 : 0.56);
 	const half = (portrait ? 6 : 10) * u;
 	const side = (sign) => {
@@ -375,6 +380,7 @@ export function buildLandscape(W, H, seed, words = { right: 0, bottom: 0 }) {
 		perches,
 		lip,
 		crestAt,
+		waterAt,
 		far,
 		// The loop a flying bird follows (on screen): low over the water and across
 		// the sun, clear of the words.

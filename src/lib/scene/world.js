@@ -267,6 +267,19 @@ export function createWorld(W, H, { seed = 4, night = false, words } = {}) {
 		ctx.globalAlpha = 1;
 	}
 
+	// A bird in the air lays a faint shadow on the water under it: small and dark when
+	// it skims the waves, wide and nearly gone from high up. With the orb down there
+	// is nothing to cast one.
+	function drawShadows(ctx, ink, poses) {
+		for (const pose of poses) {
+			const water = land.waterAt(pose.size / land.bird);
+			const height = Math.max(0, water - pose.y) / pose.size; // in body lengths
+			const strength = (0.5 * (1 - pose.gear) * orbUp()) / (1 + 0.07 * height);
+			const half = pose.size * (1.2 + 0.07 * height);
+			if (strength > 0) glow(ctx, ink, 'depth', pose.x, water, half, half * 0.24, strength);
+		}
+	}
+
 	function drawShore(ctx, ink) {
 		for (const boulder of boulders) {
 			ctx.fillStyle = ink.tone(boulder.tone);
@@ -356,6 +369,7 @@ export function createWorld(W, H, { seed = 4, night = false, words } = {}) {
 			};
 			drawBackdrop(ctx, ink);
 			drawLight(ctx, ink);
+			drawShadows(ctx, ink, poses);
 			birds(colony.stackDepth, Infinity);
 			drawRock(ctx, ink, stack);
 			birds(0, colony.stackDepth);

@@ -292,13 +292,17 @@ export function drawPuffin(ctx, pose, ink) {
 		outline(ctx, points);
 	};
 	// Fill or stroke the current path, leaving the canvas opaque again afterwards.
+	// (Not when it would be too faint to see: Safari paints a gradient at next to no
+	// opacity as solid white, which shows as a flash as a part fades in or out.)
 	const fill = (colour, alpha = 1, rule = 'nonzero') => {
+		if (alpha < 0.004) return;
 		ctx.globalAlpha = alpha;
 		ctx.fillStyle = colour;
 		ctx.fill(rule);
 		ctx.globalAlpha = 1;
 	};
 	const stroke = (colour, width, alpha = 1) => {
+		if (alpha < 0.004) return;
 		ctx.globalAlpha = alpha;
 		ctx.strokeStyle = colour;
 		ctx.lineWidth = width;

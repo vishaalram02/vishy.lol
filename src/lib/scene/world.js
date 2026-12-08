@@ -1,10 +1,14 @@
-import { inks } from '../palette.js';
+import { inks, themes } from '../palette.js';
 import { createColony } from './colony.js';
 import { buildLandscape } from './landscape.js';
 import { drawPuffin, traceShadow } from './puffin.js';
 import { clamp, mulberry32, noise, smooth } from './rand.js';
 
 const { sin, cos, abs, hypot, exp, PI } = Math;
+
+// Safari paints a gradient at next to no opacity (a hundred-thousandth, say) as
+// solid white. Nothing fainter than this is worth drawing anyway.
+const FAINT = 0.004;
 
 // We look across the water at a low angle: anything lying on it is this much as
 // deep, to the eye, as it is wide.
@@ -213,46 +217,61 @@ export function createWorld(W, H, { seed = 4, night = false, words, now = Date.n
 
 	// Northern lights: curtains of pale green hanging low over the far water, each a
 	// row of rays. They fold slowly along their length, and swell and fade.
+	// They are painted small, a ray to a pixel, and laid over the sky enlarged. That
+	// runs each ray softly into the next; drawn side by side at full size, the joins
+	// between them show, and differently in every browser.
+	const RAY = 1.5 * u; // how wide one ray is
+	// the brighter curtain stops short of the orb; a fainter one runs on behind it
+	const curtains = [
+		{ from: -0.05 * W, to: orb.x - 1.5 * orb.r, rise: 0.07, tall: 0.36, strength: 0.5 },
+		{ from: 0.12 * W, to: land.lip.x, rise: 0.14, tall: 0.3, strength: 0.22 }
+	];
+	const veil = {
+		left: -0.05 * W,
+		top: horizon * 0.64 - H * 0.17, // as high as the tallest ray can reach
+		cols: Math.ceil((land.lip.x + 0.05 * W) / RAY),
+		rows: 72
+	};
+	const veilPaint = new OffscreenCanvas(veil.cols, veil.rows).getContext('2d');
+	const rays = veilPaint.createImageData(veil.cols, veil.rows);
+	const green = [1, 3, 5].map((i) => parseInt(themes.night.aurora.slice(i, i + 2), 16));
+	for (let i = 0; i < rays.data.length; i += 4) rays.data.set(green, i);
+
 	function drawAurora(ctx, ink, out) {
-		const ray = ctx.createLinearGradient(0, 0, 0, 1); // foot to tip
-		ray.addColorStop(0, ink.clear('aurora'));
-		ray.addColorStop(0.16, ink.aurora);
-		ray.addColorStop(1, ink.clear('aurora'));
 		const swell = 0.35 + 0.65 * noise(time / 18, 3);
-		const wide = 1.5 * u;
 		const lit = []; // where the brighter curtain stands over the water, and how bright
-		// the brighter one stops short of the orb; a fainter one runs on behind it
-		const curtains = [
-			{ from: -0.05 * W, to: orb.x - 1.5 * orb.r, rise: 0.07, tall: 0.36, strength: 0.5 },
-			{ from: 0.12 * W, to: land.lip.x, rise: 0.14, tall: 0.3, strength: 0.22 }
-		];
-		curtains.forEach((curtain, n) => {
-			for (let x = curtain.from, column = 0; x < curtain.to; x += wide, column++) {
-				const along = x / (50 * u);
-				const foot =
-					horizon -
-					H *
-						(curtain.rise + 0.02 * sin(along * 1.9 + time * 0.06 + n * 2) + 0.008 * sin(along * 6));
-				const tall = horizon * curtain.tall * (0.5 + 0.5 * noise(along * 7 - time * 0.15, n + 9));
+		const drop = (horizon - veil.top) / veil.rows; // how much sky one pixel of it covers
+		for (let col = 0; col < veil.cols; col++) {
+			const x = veil.left + (col + 0.5) * RAY;
+			const along = x / (50 * u);
+			const hung = curtains.map((curtain, n) => {
+				const sway = 0.02 * sin(along * 1.9 + time * 0.06 + n * 2) + 0.008 * sin(along * 6);
 				// bright where the curtain folds back on itself, and fading out at either end
 				const fold = noise(along * 2.6 + time * 0.1, n);
 				const ends =
 					smooth(curtain.from, curtain.from + 0.14 * W, x) *
 					smooth(curtain.to, curtain.to - 0.14 * W, x);
-				const bright = out * swell * curtain.strength * ends * (0.2 + 0.8 * fold * fold);
-				// (Safari paints a fill of next to no opacity as a solid one)
-				if (bright < 0.004) continue;
-				// (rays this faint can sit edge to edge: overlapped, the seams would show as a comb)
-				ctx.save();
-				ctx.translate(x, foot);
-				ctx.scale(wide, -tall);
-				ctx.fillStyle = ray;
-				ctx.globalAlpha = bright;
-				ctx.fillRect(0, 0, 1, 1);
-				ctx.restore();
-				if (n === 0 && column % 8 === 0) lit.push({ x, bright });
+				return {
+					foot: horizon - H * (curtain.rise + sway),
+					tall: horizon * curtain.tall * (0.5 + 0.5 * noise(along * 7 - time * 0.15, n + 9)),
+					bright: out * swell * curtain.strength * ends * (0.2 + 0.8 * fold * fold)
+				};
+			});
+			for (let row = 0; row < veil.rows; row++) {
+				const y = veil.top + (row + 0.5) * drop;
+				let glowing = 0;
+				for (const { foot, tall, bright } of hung) {
+					// a ray comes up quickly from its foot and thins away to its tip
+					const up = (foot - y) / tall;
+					if (up <= 0 || up >= 1) continue;
+					glowing += (1 - glowing) * bright * Math.min(up / 0.16, (1 - up) / 0.84);
+				}
+				rays.data[4 * (row * veil.cols + col) + 3] = 255 * glowing;
 			}
-		});
+			if (col % 8 === 0 && hung[0].bright > 0.02) lit.push({ x, bright: hung[0].bright });
+		}
+		veilPaint.putImageData(rays, 0, 0);
+		ctx.drawImage(veilPaint.canvas, veil.left, veil.top, veil.cols * RAY, horizon - veil.top);
 		// Their light on the water: a wash far out, and more of it under each bright
 		// fold, running toward us. (Wide enough to run together, not stand in a row.)
 		ctx.save();
@@ -261,7 +280,7 @@ export function createWorld(W, H, { seed = 4, night = false, words, now = Date.n
 		ctx.clip();
 		glow(ctx, ink, 'aurora', W * 0.3, horizon, W * 0.4, sea * 0.3, 0.14 * out * swell);
 		for (const fold of lit)
-			glow(ctx, ink, 'aurora', fold.x, horizon, 26 * wide, sea * 0.5, fold.bright * 0.3);
+			glow(ctx, ink, 'aurora', fold.x, horizon, 26 * RAY, sea * 0.5, fold.bright * 0.3);
 		ctx.restore();
 	}
 
@@ -288,6 +307,7 @@ export function createWorld(W, H, { seed = 4, night = false, words, now = Date.n
 		ctx.lineWidth = 0.32 * u;
 		ctx.lineCap = 'round';
 		ctx.globalAlpha = out * sin(PI * through) ** 0.6;
+		if (ctx.globalAlpha < FAINT) return (ctx.globalAlpha = 1);
 		ctx.beginPath();
 		ctx.moveTo(...at(tail));
 		ctx.lineTo(...at(head));
@@ -606,7 +626,7 @@ export function createWorld(W, H, { seed = 4, night = false, words, now = Date.n
 				ctx.restore();
 			}
 			// the two halves of it, tipped over to either side
-			for (const side of nest.shell > 0 ? [-1, 1] : []) {
+			for (const side of nest.shell > FAINT ? [-1, 1] : []) {
 				ctx.save();
 				ctx.translate(x + side * 0.3 * size, y - 0.4 * ry);
 				ctx.rotate(side * 1.1);

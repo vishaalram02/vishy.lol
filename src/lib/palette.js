@@ -25,7 +25,9 @@ export const themes = {
 		// the leg on the far side, a shade deeper than the accent
 		shank: '#de4d29',
 		// the colour the low sun lays along whatever faces it
-		glow: '#ffae70'
+		glow: '#ffae70',
+		// northern lights, which only show by night
+		aurora: '#7cf2b6'
 	},
 	night: {
 		paper: '#16224a',
@@ -46,7 +48,8 @@ export const themes = {
 		yolk: '#c7a85f',
 		ember: '#a93a2c',
 		shank: '#c94c2c',
-		glow: '#b9c6ee'
+		glow: '#b9c6ee',
+		aurora: '#7cf2b6'
 	}
 };
 

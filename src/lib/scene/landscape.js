@@ -267,6 +267,13 @@ export function buildLandscape(W, H, seed, words = { right: 0, bottom: 0 }) {
 		room: 1.5 * u,
 		exit: -1
 	});
+	// Nests: spots in the grass, in every other gap between where birds stand. With
+	// only two birds up there, the one nest goes beyond them, to leave them the gap.
+	const roosts = perches.filter((perch) => perch.turf).map((perch) => perch.x);
+	const beyond = roosts.length === 2 && roosts[1] + 1.6 * bird < W - 12 * u;
+	const nests = [];
+	for (let n = 0; n + 1 < roosts.length; n += 2)
+		nests.push({ x: beyond ? roosts[1] + 1.6 * bird : (roosts[n] + roosts[n + 1]) / 2 });
 
 	const blades = [];
 	const tuft = (x, top, chance, tallest) => {
@@ -378,9 +385,22 @@ export function buildLandscape(W, H, seed, words = { right: 0, bottom: 0 }) {
 		boulders,
 		blades,
 		perches,
+		nests,
+		ledges,
+		faceAt,
+		// the stretch of turf a bird can walk along
+		turf: { lo: lip.x + 6 * u, hi: W - 5 * u },
 		lip,
 		crestAt,
 		waterAt,
+		// Open water a bird can put down on, clear of the stack, the boulders and the
+		// headland: how far across the picture, and between which distances (as scales).
+		pool: {
+			left: W * (portrait ? 0.14 : 0.2),
+			right: lip.x - W * (portrait ? 0.16 : 0.15),
+			far: 0.86,
+			near: 0.98
+		},
 		far,
 		// The loop a flying bird follows (on screen): low over the water and across
 		// the sun, clear of the words.

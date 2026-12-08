@@ -2,17 +2,23 @@ import { inks } from '../palette.js';
 import { createColony } from './colony.js';
 import { buildLandscape } from './landscape.js';
 import { drawPuffin, traceShadow } from './puffin.js';
-import { clamp, mulberry32, smooth } from './rand.js';
+import { clamp, mulberry32, noise, smooth } from './rand.js';
 
 const { sin, cos, abs, hypot, exp, PI } = Math;
 
+// We look across the water at a low angle: anything lying on it is this much as
+// deep, to the eye, as it is wide.
+const LIE = 0.36;
+
 /** One viewport's worth of cliff, sea and puffins, drawn as flat vector shapes. */
-export function createWorld(W, H, { seed = 4, night = false, words } = {}) {
+export function createWorld(W, H, { seed = 4, night = false, words, now = Date.now() } = {}) {
 	const land = buildLandscape(W, H, seed, words);
-	const colony = createColony(land, mulberry32(seed + 1));
+	const colony = createColony(land, { night, now });
 	const { u, horizon, orb } = land;
 	const sea = H - horizon;
-	let time = 0;
+	// The picture keeps the time of day it is opened at: the swell, the lights and
+	// what passes through are wherever that hour has them.
+	let time = (now / 1000) % 3600;
 	let dusk = night ? 1 : 0; // 0 is day, 1 is night
 	let dark = night;
 
@@ -205,9 +211,139 @@ export function createWorld(W, H, { seed = 4, night = false, words } = {}) {
 		ctx.drawImage(kept.canvas, 0, 0, width / sharpness, height / sharpness);
 	}
 
-	// What moves over it, all of it slowly: stars, swell, and the orb's path.
+	// Northern lights: curtains of pale green hanging low over the far water, each a
+	// row of rays. They fold slowly along their length, and swell and fade.
+	function drawAurora(ctx, ink, out) {
+		const ray = ctx.createLinearGradient(0, 0, 0, 1); // foot to tip
+		ray.addColorStop(0, ink.clear('aurora'));
+		ray.addColorStop(0.16, ink.aurora);
+		ray.addColorStop(1, ink.clear('aurora'));
+		const swell = 0.35 + 0.65 * noise(time / 18, 3);
+		const wide = 1.5 * u;
+		const lit = []; // where the brighter curtain stands over the water, and how bright
+		// the brighter one stops short of the orb; a fainter one runs on behind it
+		const curtains = [
+			{ from: -0.05 * W, to: orb.x - 1.5 * orb.r, rise: 0.07, tall: 0.36, strength: 0.5 },
+			{ from: 0.12 * W, to: land.lip.x, rise: 0.14, tall: 0.3, strength: 0.22 }
+		];
+		curtains.forEach((curtain, n) => {
+			for (let x = curtain.from, column = 0; x < curtain.to; x += wide, column++) {
+				const along = x / (50 * u);
+				const foot =
+					horizon -
+					H *
+						(curtain.rise + 0.02 * sin(along * 1.9 + time * 0.06 + n * 2) + 0.008 * sin(along * 6));
+				const tall = horizon * curtain.tall * (0.5 + 0.5 * noise(along * 7 - time * 0.15, n + 9));
+				// bright where the curtain folds back on itself, and fading out at either end
+				const fold = noise(along * 2.6 + time * 0.1, n);
+				const ends =
+					smooth(curtain.from, curtain.from + 0.14 * W, x) *
+					smooth(curtain.to, curtain.to - 0.14 * W, x);
+				const bright = out * swell * curtain.strength * ends * (0.2 + 0.8 * fold * fold);
+				// (Safari paints a fill of next to no opacity as a solid one)
+				if (bright < 0.004) continue;
+				// (rays this faint can sit edge to edge: overlapped, the seams would show as a comb)
+				ctx.save();
+				ctx.translate(x, foot);
+				ctx.scale(wide, -tall);
+				ctx.fillStyle = ray;
+				ctx.globalAlpha = bright;
+				ctx.fillRect(0, 0, 1, 1);
+				ctx.restore();
+				if (n === 0 && column % 8 === 0) lit.push({ x, bright });
+			}
+		});
+		// Their light on the water: a wash far out, and more of it under each bright
+		// fold, running toward us. (Wide enough to run together, not stand in a row.)
+		ctx.save();
+		ctx.beginPath();
+		ctx.rect(0, horizon, W, sea);
+		ctx.clip();
+		glow(ctx, ink, 'aurora', W * 0.3, horizon, W * 0.4, sea * 0.3, 0.14 * out * swell);
+		for (const fold of lit)
+			glow(ctx, ink, 'aurora', fold.x, horizon, 26 * wide, sea * 0.5, fold.bright * 0.3);
+		ctx.restore();
+	}
+
+	// A shooting star now and then: a short bright stroke down the sky, clear of the
+	// words. When, where and which way are down to the time.
+	function drawMeteor(ctx, ink, out) {
+		const SPAN = 19;
+		const slot = Math.floor(time / SPAN);
+		const dice = (n) => noise(slot, n);
+		const through = (time - slot * SPAN - dice(32) * (SPAN - 2)) / 0.8;
+		if (dice(31) > 0.4 || through < 0 || through > 1) return;
+		const x0 = W * (0.05 + 0.85 * dice(33));
+		const y0 = horizon * (0.04 + 0.5 * dice(34));
+		if (words && x0 < words.right + 30 * u && y0 < words.bottom + 30 * u) return;
+		const slant = 0.35 + 0.5 * dice(35);
+		const way = dice(36) < 0.5 ? -1 : 1;
+		const head = (45 + 40 * dice(37)) * u * (1 - (1 - through) ** 2);
+		const tail = Math.max(0, head - 18 * u * sin(PI * through));
+		const at = (far) => [x0 + way * cos(slant) * far, y0 + sin(slant) * far];
+		const streak = ctx.createLinearGradient(...at(tail), ...at(head));
+		streak.addColorStop(0, ink.clear('light'));
+		streak.addColorStop(1, ink.light);
+		ctx.strokeStyle = streak;
+		ctx.lineWidth = 0.32 * u;
+		ctx.lineCap = 'round';
+		ctx.globalAlpha = out * sin(PI * through) ** 0.6;
+		ctx.beginPath();
+		ctx.moveTo(...at(tail));
+		ctx.lineTo(...at(head));
+		ctx.stroke();
+		ctx.globalAlpha = 1;
+	}
+
+	// Far out, once in a while, a whale: its breath hanging over the water, a long
+	// back rolling through, and the tail lifted clear as it goes down.
+	function drawWhale(ctx, ink) {
+		const SPAN = 47;
+		const slot = Math.floor(time / SPAN);
+		const dice = (n) => noise(slot, n);
+		const t = time - slot * SPAN - dice(42) * (SPAN - 9);
+		if (dice(41) > 0.55 || t < 0 || t > 8) return;
+		const [from, to] = W < H ? [0.28, 0.5] : [0.07, 0.45];
+		const way = dice(44) < 0.5 ? -1 : 1;
+		const s = 0.6 * u;
+		const x = W * (from + (to - from) * dice(43)) + way * 2 * s * t;
+		const y = afloat(0.1);
+		const rolled = smooth(0.4, 1.6, t) * smooth(5.2, 3.8, t);
+		const raised = smooth(4.6, 5.6, t) * smooth(7.8, 6.6, t);
+		ctx.save();
+		ctx.beginPath();
+		ctx.rect(0, 0, W, y);
+		ctx.clip();
+		ctx.fillStyle = ink.tone(4.4);
+		ctx.beginPath();
+		ctx.ellipse(x, y + (2.4 - 2 * rolled) * s, 6.5 * s, 2 * s, 0, 0, PI * 2);
+		ctx.fill();
+		// the flukes, on their stalk
+		const [tx, ty] = [x + way * 5 * s, y + (1 - raised) * 6 * s];
+		ctx.beginPath();
+		ctx.moveTo(tx - 0.7 * s, ty + 2 * s);
+		ctx.quadraticCurveTo(tx - 0.3 * s, ty - 2.2 * s, tx - 3.3 * s, ty - 4.4 * s);
+		ctx.quadraticCurveTo(tx - 1.1 * s, ty - 4.5 * s, tx, ty - 3.4 * s);
+		ctx.quadraticCurveTo(tx + 1.1 * s, ty - 4.5 * s, tx + 3.3 * s, ty - 4.4 * s);
+		ctx.quadraticCurveTo(tx + 0.3 * s, ty - 2.2 * s, tx + 0.7 * s, ty + 2 * s);
+		ctx.fill();
+		ctx.restore();
+		// the water it breaks, and its breath
+		ctx.fillStyle = ink.foam;
+		ctx.globalAlpha = 0.7 * Math.max(rolled, raised);
+		ctx.beginPath();
+		sliver(ctx, x + way * 2 * s, y, 9 * s, 0.6 * s);
+		ctx.fill();
+		const breath = smooth(0.2, 0.7, t) * smooth(3.4, 1, t);
+		const risen = (3 + 3 * smooth(0.2, 2.5, t)) * s;
+		glow(ctx, ink, 'foam', x - way * 3.5 * s, y - risen, (1.5 + 0.5 * t) * s, risen, 0.8 * breath);
+	}
+
+	// What moves over it, all of it slowly: northern lights, stars, swell, and the orb's path.
 	function drawLight(ctx, ink) {
 		const out = clamp((dusk - 0.55) / 0.45, 0, 1);
+		if (out) drawAurora(ctx, ink, out);
+		if (out) drawMeteor(ctx, ink, out);
 		ctx.fillStyle = ink.light;
 		for (const star of out ? land.stars : []) {
 			ctx.globalAlpha = out * (0.6 + 0.3 * sin(time * star.rate + star.phase));
@@ -265,31 +401,131 @@ export function createWorld(W, H, { seed = 4, night = false, words } = {}) {
 			ctx.fill();
 		}
 		ctx.globalAlpha = 1;
+		drawWhale(ctx, ink);
+	}
+
+	// Shadows. A canvas only blurs the shadow it gives a shape, so each one is drawn
+	// far above the picture and its shadow thrown back down into place. Throw and
+	// blur are measured in the canvas's own pixels.
+	const ALOFT = 2 * H;
+	function shadowing(ctx, ink) {
+		ctx.save();
+		ctx.shadowColor = ink.depth;
+		ctx.shadowOffsetY = ALOFT * ctx.getTransform().a;
+	}
+	function castShadow(ctx, pose, strength, blur, cast) {
+		ctx.globalAlpha = strength;
+		ctx.shadowBlur = blur * ctx.getTransform().a;
+		traceShadow(ctx, pose, (v) => {
+			const [x, y] = cast(v);
+			return [x, y - ALOFT];
+		});
+		ctx.fill();
 	}
 
 	// A bird in the air throws its shadow on the water under it, wings beating: sharp
 	// and dark when it skims the waves, soft and nearly gone from high up. With the
 	// orb down there is nothing to cast one.
 	function drawShadows(ctx, ink, poses) {
-		// A canvas only blurs the shadow it gives a shape, so each outline is drawn far
-		// above the picture and its shadow thrown back down into place. Throw and blur
-		// are measured in the canvas's own pixels.
-		const sharpness = ctx.getTransform().a;
-		const aloft = 2 * H;
-		ctx.save();
-		ctx.shadowColor = ink.depth;
-		ctx.shadowOffsetY = aloft * sharpness;
+		shadowing(ctx, ink);
 		for (const pose of poses) {
-			const water = land.waterAt(pose.size / land.bird);
-			const height = Math.max(0, water - pose.y) / pose.size; // in body lengths
+			const { x, size } = pose;
+			const water = land.waterAt(size / land.bird);
+			const height = Math.max(0, water - pose.y) / size; // in body lengths
 			const strength = (0.34 * (1 - pose.gear) * orbUp()) / (1 + 0.06 * height);
-			if (strength <= 0) continue;
-			ctx.globalAlpha = strength;
-			ctx.shadowBlur = (0.035 + 0.009 * height) * pose.size * sharpness;
-			traceShadow(ctx, pose, pose.x, water - aloft, 0.36);
-			ctx.fill();
+			if (strength <= 0 || pose.hidden) continue;
+			castShadow(ctx, pose, strength, (0.035 + 0.009 * height) * size, (v) => [
+				x + v[0] * size,
+				water - v[2] * LIE * size
+			]);
 		}
 		ctx.restore();
+	}
+
+	// On the rock the light is low and from the orb's side, so a bird's shadow is
+	// drawn out along the ground away from it, and one near the cliff's face throws
+	// its shape on the rock behind: closer and sharper as it comes in to a ledge.
+	function drawLandShadows(ctx, ink, poses, mass, depth) {
+		const lit = orbUp();
+		if (!lit) return;
+		shadowing(ctx, ink);
+		ctx.clip(mass.outline);
+		const onCliff = depth === 0;
+		for (const pose of poses) {
+			if (pose.hidden || pose.water !== null || abs(pose.depth - depth) > 1.5 * land.bird) continue;
+			const { x, y, size } = pose;
+			const away = x < orb.x ? -1 : 1;
+			const turf = land.crestAt(x) + 0.6 * u;
+			const overTurf = onCliff && x > land.lip.x && y < turf;
+			const ground = pose.feet?.y ?? (overTurf ? turf : null);
+			const height = ground === null ? Infinity : (ground - y) / size;
+			if (height < 3) {
+				// (the turf climbs, and the shadow with it)
+				const slope = overTurf ? (land.crestAt(x + 2 * u) - land.crestAt(x - 2 * u)) / (4 * u) : 0;
+				const high = Math.max(0, height - 0.6);
+				castShadow(ctx, pose, (0.3 * lit) / (1 + high), (0.03 + 0.05 * high) * size, (v) => {
+					const up = Math.max(0, v[1] + height);
+					const along = v[0] + away * 1.5 * up;
+					return [x + along * size, ground + (slope * along - (v[2] - 0.4 * up) * 0.2) * size];
+				});
+			}
+			const gap = onCliff && y > land.lip.y ? (land.faceAt(y) + 0.8 * u - x) / size : -1;
+			if (gap > 0 && gap < 3.5) {
+				const strength = 0.28 * lit * smooth(3.5, 1.2, gap);
+				castShadow(ctx, pose, strength, (0.04 + 0.05 * gap) * size, (v) => [
+					x + (gap + 0.35 + v[0]) * size,
+					y + (0.12 * gap - v[1]) * size
+				]);
+			}
+		}
+		ctx.restore();
+	}
+
+	// Broken water, where a bird has come down, gone under or run across the surface:
+	// a pale sliver that spreads and is gone.
+	function drawFoam(ctx, ink) {
+		ctx.fillStyle = ink.foam;
+		for (const mark of colony.foam()) {
+			ctx.globalAlpha = 0.8 * (1 - mark.age) ** 1.5;
+			ctx.beginPath();
+			sliver(ctx, mark.x, mark.y, mark.half * (0.5 + 1.1 * mark.age), mark.half * LIE * 0.5);
+			ctx.fill();
+		}
+		ctx.globalAlpha = 1;
+	}
+
+	// A bird on the water: its reflection darkens the surface, the water hides what
+	// is under it and laps pale along its sides, and under way it draws a wake.
+	function drawSwimmer(ctx, ink, pose) {
+		const { x, water, size } = pose;
+		glow(ctx, ink, 'depth', x, water + 0.1 * size, 0.62 * size, 0.2 * size, 0.4);
+		ctx.save();
+		ctx.beginPath();
+		ctx.rect(x - 2 * size, water - 3 * size, 4 * size, 3 * size);
+		ctx.clip();
+		drawPuffin(ctx, pose, ink);
+		ctx.restore();
+		// (side-on it is a body length at the waterline; head-on, rather less)
+		const beam = (0.3 + 0.2 * abs(cos(pose.yaw))) * size;
+		const way = clamp(pose.speed / (0.45 * land.bird), 0, 1);
+		ctx.fillStyle = ink.foam;
+		ctx.beginPath();
+		sliver(ctx, x, water, beam * (0.9 + 0.1 * sin(time * 2.3 + x)), 0.04 * size);
+		ctx.globalAlpha = 0.75;
+		ctx.fill();
+		for (const astern of way ? [0.7, 1.15, 1.7] : []) {
+			ctx.beginPath();
+			sliver(
+				ctx,
+				x - cos(pose.yaw) * astern * size,
+				water + sin(pose.yaw) * astern * size * LIE,
+				beam * (0.5 + 0.25 * astern),
+				0.03 * size
+			);
+			ctx.globalAlpha = (0.5 * way) / astern;
+			ctx.fill();
+		}
+		ctx.globalAlpha = 1;
 	}
 
 	function drawShore(ctx, ink) {
@@ -307,6 +543,82 @@ export function createWorld(W, H, { seed = 4, night = false, words } = {}) {
 		}
 		ctx.fill();
 		ctx.globalAlpha = 1;
+
+		// Nests: a few bents of dry grass pressed into a cup. In one there may be an
+		// egg, which cracks as its time comes, or what is left of its shell.
+		ctx.lineCap = 'round';
+		for (const nest of colony.nests()) {
+			const { x, y, size } = nest;
+			if (nest.lined > 0.01) {
+				ctx.strokeStyle = ink.tone(3.5);
+				ctx.lineWidth = 0.26 * u;
+				ctx.globalAlpha = nest.lined;
+				ctx.beginPath();
+				for (const [from, to, sag] of [
+					[-0.4, 0.33, 0.1],
+					[-0.31, 0.41, 0.06],
+					[-0.44, 0.1, 0.07],
+					[-0.08, 0.45, 0.08],
+					[-0.36, -0.02, 0.03],
+					[0.06, 0.37, 0.03]
+				]) {
+					ctx.moveTo(x + from * size, y - 0.03 * size);
+					ctx.quadraticCurveTo(
+						x + ((from + to) / 2) * size,
+						y + (2 * sag - 0.03) * size,
+						x + to * size,
+						y - 0.03 * size
+					);
+				}
+				ctx.stroke();
+				ctx.globalAlpha = 1;
+			}
+			const [rx, ry] = [0.16 * size, 0.125 * size];
+			const shell = ctx.createLinearGradient(-rx, -ry, rx, ry);
+			shell.addColorStop(0.25, ink.light);
+			shell.addColorStop(1, ink.shade);
+			ctx.fillStyle = shell;
+			// (white on pale turf: a fine line round it keeps it from being lost)
+			ctx.strokeStyle = ink.tone(3.6);
+			ctx.lineWidth = 0.14 * u;
+			if (nest.egg) {
+				ctx.save();
+				ctx.translate(x, y - 0.85 * ry);
+				ctx.rotate(nest.tip - 0.2);
+				ctx.beginPath();
+				ctx.ellipse(0, 0, rx, ry, 0, 0, PI * 2);
+				ctx.fill();
+				ctx.stroke();
+				if (nest.crack > 0) {
+					ctx.strokeStyle = ink.tone(5.5);
+					ctx.globalAlpha = nest.crack;
+					ctx.beginPath();
+					ctx.moveTo(-0.5 * rx, -0.75 * ry);
+					for (const [cx, cy] of [
+						[-0.2, -0.2],
+						[-0.45, 0.05],
+						[0, 0.2],
+						[-0.15, 0.6]
+					].slice(0, 1 + Math.ceil(3 * nest.crack)))
+						ctx.lineTo(cx * rx, cy * ry);
+					ctx.stroke();
+				}
+				ctx.restore();
+			}
+			// the two halves of it, tipped over to either side
+			for (const side of nest.shell > 0 ? [-1, 1] : []) {
+				ctx.save();
+				ctx.translate(x + side * 0.3 * size, y - 0.4 * ry);
+				ctx.rotate(side * 1.1);
+				ctx.globalAlpha = nest.shell;
+				ctx.beginPath();
+				ctx.ellipse(0, 0, 0.75 * rx, 0.8 * ry, 0, 0, PI);
+				ctx.closePath();
+				ctx.fill();
+				ctx.stroke();
+				ctx.restore();
+			}
+		}
 
 		ctx.lineWidth = 0.3 * u;
 		for (const blade of land.blades) {
@@ -364,29 +676,48 @@ export function createWorld(W, H, { seed = 4, night = false, words } = {}) {
 			time += dt;
 			dusk = clamp(dusk + (dark ? dt : -dt) / 2.4, 0, 1);
 			pointer.wind *= exp(-2.2 * dt);
-			colony.step(dt);
+			colony.step(dt, dark);
 		},
 		draw(ctx) {
 			const ink = inks(dusk);
+			// a chick is in grey down, without any of the colours: dusky in the face,
+			// dark in the bill and legs
+			const young = {
+				...ink,
+				dark: ink.tone(6.3),
+				sheen: ink.tone(4.9),
+				underwing: ink.tone(4.6),
+				light: ink.cheek,
+				cheek: ink.tone(3.7),
+				accent: ink.tone(5.9),
+				ember: ink.tone(6.5),
+				yolk: ink.tone(4.8),
+				slate: ink.tone(5.4),
+				shank: ink.tone(6.1)
+			};
 			const poses = colony.poses();
 			const sun = { x: orb.x, y: orbY() };
 			const birds = (from, to) => {
 				for (const pose of poses) {
-					if (pose.depth <= from || pose.depth > to) continue;
+					if (pose.depth <= from || pose.depth > to || pose.hidden) continue;
 					// each bird is lit from where the sun is, as seen from where it is
 					const far = Math.hypot(sun.x - pose.x, sun.y - pose.y) || 1;
 					pose.light = { x: (sun.x - pose.x) / far, y: (sun.y - pose.y) / far };
-					drawPuffin(ctx, pose, ink);
+					if (pose.water !== null) drawSwimmer(ctx, ink, pose);
+					else drawPuffin(ctx, pose, pose.chick ? young : ink);
 				}
 			};
 			drawBackdrop(ctx, ink);
 			drawLight(ctx, ink);
+			drawFoam(ctx, ink);
 			drawShadows(ctx, ink, poses);
 			birds(colony.stackDepth, Infinity);
 			drawRock(ctx, ink, stack);
+			drawLandShadows(ctx, ink, poses, stack, colony.stackDepth);
 			birds(0, colony.stackDepth);
 			drawRock(ctx, ink, cliff);
 			drawShore(ctx, ink);
+			drawLandShadows(ctx, ink, poses, cliff, 0);
 			birds(-Infinity, 0);
 		}
 	};

@@ -127,9 +127,11 @@ function wingShape(pose, { F, U, S }, k) {
 	// folded, it lies along the flank with its tip in over the rump
 	const arm = unit(between(unit(combo(F, -0.5, U, -0.45, S, 0.2 * k)), armOpen, open));
 	const hand = unit(between(unit(combo(F, -0.95, U, -0.1, S, -0.2 * k)), handOpen, open));
+	// (a chick's are stubs, growing as it does)
+	const grown = 1 - 0.35 * (pose.young ?? 0);
 	const shoulder = combo(F, 0.15, U, 0.13, S, lerp(0.27, 0.17, open) * k);
-	const wrist = add(shoulder, scale(arm, lerp(0.1, 0.28, open)));
-	const span = lerp(0.56, 0.5 * (1 - 0.22 * rising), open);
+	const wrist = add(shoulder, scale(arm, lerp(0.1, 0.28, open) * grown));
+	const span = lerp(0.56, 0.5 * (1 - 0.22 * rising), open) * grown;
 
 	// the blade lies fore-and-aft across each bone, and twists through the
 	// stroke: leading edge down as it pushes, up as it recovers, the hand most
@@ -175,17 +177,23 @@ function wingShape(pose, { F, U, S }, k) {
 	};
 }
 
+// Eight points round a ring.
+const RING = Array.from({ length: 8 }, (_, n) => [cos((n * PI) / 4), sin((n * PI) / 4)]);
+
 /**
- * Traces the shadow a puffin throws straight down onto level water at (x, y): its
- * own outline seen from above, wings and all. We look across the water at a low
- * angle, so the shadow is `flat` times as deep as it is wide.
+ * Traces the shadow a puffin throws: its own shape, wings and all, wherever
+ * `cast` lays it. `cast` takes a point of the bird (x right, y up, z away from
+ * us, in body lengths from its middle) to where on screen that point's shadow
+ * falls. The shapes that make it up are flat, so each solid part is given as
+ * rings at right angles, which between them cover it from whatever side the
+ * light comes.
  */
-export function traceShadow(ctx, pose, x, y, flat) {
+export function traceShadow(ctx, pose, cast) {
 	const frame = axes(pose.yaw, pose.pitch, pose.roll);
-	const { F, S } = frame;
+	const { F, U, S } = frame;
 	// every part is wound the same way round, so that they merge where they overlap
 	const part = (shape) => {
-		const points = shape.map((v) => [x + v[0] * pose.size, y - v[2] * flat * pose.size]);
+		const points = shape.map(cast);
 		const turn = points.reduce((sum, p, i) => {
 			const q = points[(i + 1) % points.length];
 			return sum + p[0] * q[1] - q[0] * p[1];
@@ -205,7 +213,14 @@ export function traceShadow(ctx, pose, x, y, flat) {
 		[0.1, -0.3],
 		[0.45, -0.19]
 	];
-	part(body.map(([along, across]) => combo(F, along, S, across, F, 0)));
+	for (const across of [S, U]) part(body.map(([a, b]) => combo(F, a, across, b, F, 0)));
+	const head = combo(F, 0.4, U, 0.1, S, 0);
+	for (const [a, b] of [
+		[F, U],
+		[F, S],
+		[U, S]
+	])
+		part(RING.map(([c, d]) => add(head, combo(a, c * HEAD, b, d * HEAD, F, 0))));
 	for (const k of [1, -1]) part(wingShape(pose, frame, k).blade);
 }
 
@@ -221,14 +236,21 @@ export function traceShadow(ctx, pose, x, y, flat) {
  *       beat (wingbeat phase), amp (how far the wings swing), mean (where they
  *       swing around), spread (0 folded … 1 open),
  *       gear (legs: 0 trailing … 1 down), feet ({x, y} where they're planted, or null),
+ *       soles (where each foot is, { 1: {x, y}, -1: {x, y} }, if they are apart),
+ *       rest (0 standing … 1 lying down), tuck (0 … 1 head drawn back, eye shut),
+ *       fish (how many in its bill), fishShow (0 … 1),
+ *       chick (true for a young one) and young (1 new hatched … 0 full grown),
  *       light ({x, y} unit vector on screen, toward the sun),
- *       clock (seconds, for blinking)
+ *       clock (seconds) and breath (its own offset), for blinking
  */
 export function drawPuffin(ctx, pose, ink) {
 	const { size, light, beat } = pose;
 	const frame = axes(pose.yaw, pose.pitch, pose.roll);
 	const { F, U, S } = frame;
 	const working = effort(pose);
+	// A chick is built differently, the more so the younger it is: short and round
+	// in the body, big in the head, with next to no bill.
+	const young = pose.young ?? 0;
 	const x = pose.x;
 	// the body rides the wingbeat: lifted by the downstroke, sinking on the recovery
 	const y = pose.y + 0.035 * size * cos(beat) * working;
@@ -284,9 +306,9 @@ export function drawPuffin(ctx, pose, ink) {
 		ctx.globalAlpha = 1;
 	};
 	// Both in one colour, so a flat part seen edge-on keeps some body.
-	const solid = (colour, width) => {
-		stroke(colour, width);
-		fill(colour);
+	const solid = (colour, width, alpha = 1) => {
+		stroke(colour, width, alpha);
+		fill(colour, alpha);
 	};
 
 	// The body's outline: round at the breast, drawn out to a point at the rump.
@@ -294,8 +316,8 @@ export function drawPuffin(ctx, pose, ink) {
 	const [fx, fy] = flat(F);
 	const [ux, uy] = flat(U);
 	const seen = min(1, hypot(fx, fy));
-	const long = hypot(0.5 * seen, GIRTH * sqrt(1 - seen * seen)) * size;
-	const wide = GIRTH * size;
+	const long = hypot((0.5 - 0.12 * young) * seen, GIRTH * sqrt(1 - seen * seen)) * size;
+	const wide = GIRTH * (1 + 0.12 * young) * size;
 	const drawn = smooth(0.15, 0.6, seen);
 	const rump = lerp(1, 1.12, drawn);
 	const ax = seen > 1e-3 ? [fx / seen, -fy / seen] : [1, 0];
@@ -345,8 +367,10 @@ export function drawPuffin(ctx, pose, ink) {
 		let toes = ahead;
 		let web = beside;
 		if (pose.feet) {
+			// each foot is planted where its own step has put it
+			const planted = pose.soles?.[k] ?? pose.feet;
 			const stance = combo(beside, 0.1 * k, ahead, 0.02 * k - 0.04, ahead, 0);
-			heel = [pose.feet.x + stance[0] * size, pose.feet.y - stance[2] * TILT_SIN * size];
+			heel = [planted.x + stance[0] * size, planted.y - stance[2] * TILT_SIN * size];
 			// a leg only reaches so far: dropping in to land, the feet come down with it
 			const [hx, hy] = to(hip);
 			const stretch = hypot(heel[0] - hx, heel[1] - hy) / (0.3 * size);
@@ -366,10 +390,12 @@ export function drawPuffin(ctx, pose, ink) {
 			const v = combo(toes, along, web, across, F, 0);
 			return [heel[0] + v[0] * size, heel[1] - (v[1] * SOLE_COS + v[2] * SOLE_SIN) * size];
 		};
+		// lying down, they are folded away under it
+		const showing = 1 - smooth(0.3, 0.85, pose.rest ?? 0);
 		ctx.beginPath();
 		ctx.moveTo(...to(hip));
 		ctx.lineTo(...heel);
-		stroke(colour, 0.045 * size, pose.feet ? 1 : smooth(0.05, 0.3, pose.gear));
+		stroke(colour, 0.045 * size, showing * (pose.feet ? 1 : smooth(0.05, 0.3, pose.gear)));
 		// three toes and the webs between them
 		ctx.beginPath();
 		ctx.moveTo(...heel);
@@ -377,7 +403,7 @@ export function drawPuffin(ctx, pose, ink) {
 		ctx.quadraticCurveTo(...sole(0.13, 0.035), ...sole(0.18, 0));
 		ctx.quadraticCurveTo(...sole(0.13, -0.035), ...sole(0.15, -0.08));
 		ctx.closePath();
-		solid(colour, 0.03 * size);
+		solid(colour, 0.03 * size, showing);
 	}
 
 	function tail() {
@@ -427,7 +453,7 @@ export function drawPuffin(ctx, pose, ink) {
 
 		// the dark collar round the neck, which the head sits in
 		ctx.beginPath();
-		disc(...to(combo(F, 0.35, U, 0.09, S, 0)), 0.25 * size);
+		disc(...to(combo(F, 0.35 - 0.08 * young, U, 0.09, S, 0)), 0.25 * size);
 		fill(back);
 		if (fine > 0) {
 			// the low sun, laid along just the edge that faces it
@@ -439,12 +465,19 @@ export function drawPuffin(ctx, pose, ink) {
 
 	function face() {
 		const { F: f, U: u, S: s } = axes(pose.headYaw, pose.headPitch, pose.headRoll);
-		// (it holds steadier than the body does through the beat)
-		const centre = add(combo(F, 0.4, U, 0.1, S, 0), [0, 0.02 * cos(beat) * working, 0]);
+		const head = HEAD * (1 + 0.22 * young); // its radius
+		// (it holds steadier than the body does through the beat; asleep, it is drawn
+		// back between the shoulders)
+		const tuck = pose.tuck ?? 0;
+		const centre = add(combo(F, 0.4 - 0.1 * tuck - 0.09 * young, U, 0.1 + 0.03 * tuck, S, 0), [
+			0,
+			0.02 * cos(beat) * working,
+			0
+		]);
 		const [cx, cy] = to(centre);
-		const R = HEAD * size;
+		const R = head * size;
 		const out = (d, k) => combo(f, d[0], u, d[1], s, d[2] * k);
-		const on = (a, b, c) => to(add(centre, combo(f, a * HEAD, u, b * HEAD, s, c * HEAD)));
+		const on = (a, b, c) => to(add(centre, combo(f, a * head, u, b * head, s, c * head)));
 
 		// A marking on the head's surface, given as directions out from its middle.
 		// Where the outline passes round the back, the edge of the head stands in
@@ -496,10 +529,11 @@ export function drawPuffin(ctx, pose, ink) {
 			ctx.restore();
 		}
 
-		// A blink now and then, each bird in its own time.
-		const own = pose.feet ? Math.floor(pose.feet.x / 24) * 2.39 : 0;
+		// A blink now and then, each bird in its own time. Asleep, the eye stays shut.
+		const own = (pose.breath ?? 0) * 2.39;
 		const since = min((pose.clock + own) % 4.3, (pose.clock + own * 1.7) % 6.7);
-		const lid = pose.feet && since < 0.18 ? sin((PI * since) / 0.18) : 0;
+		const blink = pose.feet && since < 0.18 ? sin((PI * since) / 0.18) : 0;
+		const lid = max(blink, smooth(0.3, 0.8, tuck));
 		const cheek = shaded(cx, cy, R, ink.shade, ink.cheek, 0.05, 0.6);
 		const seeing = smooth(6, 11, size); // from far off, the eye is lost in the face
 		for (const k of [1, -1]) {
@@ -512,7 +546,7 @@ export function drawPuffin(ctx, pose, ink) {
 				// and the rosette at the corner of the mouth
 				const gape = out(GAPE, k);
 				ctx.beginPath();
-				disc(...to(add(centre, scale(gape, HEAD))), 0.1 * R * clamp(-3 * away(gape), 0, 1));
+				disc(...to(add(centre, scale(gape, head))), 0.1 * R * clamp(-3 * away(gape), 0, 1));
 				fill(ink.yolk, fine);
 			}
 			// the eye is drawn flat on the side of the head: across is toward the bill
@@ -520,7 +554,7 @@ export function drawPuffin(ctx, pose, ink) {
 			const [ax, ay] = flat(cross(up, e));
 			const [bx, by] = flat(up);
 			ctx.save();
-			ctx.translate(...to(add(centre, scale(e, HEAD))));
+			ctx.translate(...to(add(centre, scale(e, head))));
 			ctx.transform(ax * R * k, -ay * R * k, bx * R, -by * R, 0, 0);
 			if (fine > 0) {
 				// the slate wedge above it and the bar beneath
@@ -551,7 +585,10 @@ export function drawPuffin(ctx, pose, ink) {
 		// The bill is a thin wedge: deep and arched from the side, a narrow blade
 		// from the front. Its edges are drawn in two pieces each, meeting where the
 		// pale stripe crosses, so the slate base can be filled between them.
-		const at = (a, b, k) => on(a, b, k * BILL_WIDTH * clamp((2.2 - a) / 1.4, 0, 1));
+		// (a chick's is a stub of the same shape)
+		const stub = pose.chick ? 0.8 - 0.3 * young : 1;
+		const at = (a, b, k) =>
+			on(0.7 + (a - 0.7) * stub, b * stub, k * BILL_WIDTH * clamp((2.2 - a) / 1.4, 0, 1));
 		const tip = at(2.2, -0.22, 0);
 		const brow = (k) => {
 			ctx.moveTo(...at(0.78, 0.62, k));
@@ -626,6 +663,25 @@ export function drawPuffin(ctx, pose, ink) {
 		if (abs(away(s)) + BILL_WIDTH * 0.7 * away(f) < 0) billSide(-near);
 		billSide(near);
 		ctx.restore();
+
+		// A catch, carried crosswise: silver slips hanging either side of the bill,
+		// swinging a little with the wingbeat. Too small to make out from far off.
+		const catching = pose.fish ? pose.fishShow * smooth(7, 13, size) : 0;
+		for (let i = 0; catching > 0 && i < pose.fish; i++) {
+			const held = add(centre, combo(f, (1.02 + 0.27 * i) * head, u, -0.42 * head, s, 0));
+			const swing = 0.14 * sin(beat + 2 * i) * working;
+			for (const k of [-near, near]) {
+				const hang = combo([0, -1, 0], 0.95 - 0.08 * i, s, 0.4 * k, f, swing - 0.08);
+				const [hx, hy] = to(held);
+				const [tx, ty] = to(add(held, scale(hang, head)));
+				// a leaf from where it is gripped to the tip of its tail
+				const [wx, wy] = [(hy - ty) * 0.14, (tx - hx) * 0.14];
+				const along = (t, side) => [hx + (tx - hx) * t + wx * side, hy + (ty - hy) * t + wy * side];
+				loop([along(0, 0.6), along(0.35, 1), [tx, ty], [tx, ty], along(0.35, -1), along(0, -0.6)]);
+				fill(ink.cheek, catching);
+				if (fine > 0) stroke(ink.slate, 0.012 * size, 0.7 * fine * catching);
+			}
+		}
 	}
 
 	ctx.lineCap = ctx.lineJoin = 'round';

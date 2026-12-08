@@ -15,6 +15,9 @@
 		const ctx = canvas.getContext('2d');
 		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 		let world;
+		// (`?at=2026-06-21T04:00` looks in on the colony at some other time)
+		const asked = Date.parse(new URLSearchParams(location.search).get('at') ?? '');
+		const shift = Number.isNaN(asked) ? 0 : asked - Date.now();
 		let frameRequest;
 		let last = performance.now();
 
@@ -32,7 +35,7 @@
 			canvas.width = width * sharpness;
 			canvas.height = height * sharpness;
 			ctx.setTransform(sharpness, 0, 0, sharpness, 0, 0);
-			world = createWorld(width, height, { night: theme.night, words });
+			world = createWorld(width, height, { night: theme.night, words, now: Date.now() + shift });
 			world.draw(ctx);
 		}
 

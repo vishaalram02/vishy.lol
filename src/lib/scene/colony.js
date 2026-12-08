@@ -106,11 +106,6 @@ export function createColony(land, rnd) {
 			gait: 0,
 			stir: 0, // how restless the pointer has made it, 0 … 1
 			patience: patience(),
-			heed: 0, // how long the pointer has had its attention
-			nerve: 0.15 + rnd() * 0.4, // how long it takes to react
-			aside: false, // looking away for a moment
-			glance: 0, // until it next looks away, or back
-			cock: 0, // which way it tilts its head when curious
 			staying: 0, // for a while after landing, it won't set off again of its own accord
 			breath: rnd() * 6,
 			hop: 0,
@@ -241,6 +236,16 @@ export function createColony(land, rnd) {
 		p.idle = (1.5 + rnd() * 4) / (1 + 2 * p.stir);
 		if (rnd() < 0.5 * p.stir)
 			return begin(p, rnd() < 0.6 ? 'hop' : 'stretch', rnd() < 0.6 ? 0.6 : 1.3);
+		// With the pointer off to one side, now and then that is where it looks: a
+		// glance like any other, not held. Never with the pointer on top of it, which
+		// would turn it to face out of the picture.
+		const { dx, dy, far, unit } = reach(p);
+		if (attentive() && far < 30 && abs(dx) > (B / u) * unit && rnd() < 0.35) {
+			const beyond = 6 * unit;
+			const pitch = clamp(atan2(-dy, hypot(dx, beyond)) * 0.6, -0.3, 0.4);
+			p.gaze = { yaw: atan2(-beyond, dx), pitch, tilt: 0 };
+			return;
+		}
 		const whim = rnd();
 		if (whim < 0.36) p.gaze = lookOutToSea(p);
 		else if (whim < 0.54) p.gaze = { yaw: -PI / 2 + jitter(0.7), pitch: jitter(0.15), tilt: 0 };
@@ -264,10 +269,8 @@ export function createColony(land, rnd) {
 		p.headYaw = turnInView(p.headYaw, p.gaze.yaw, 4, dt);
 		p.headPitch = ease(p.headPitch, p.gaze.pitch, 4, dt);
 		p.headRoll = ease(p.headRoll, p.gaze.tilt, 5, dt);
-		// the body comes round sooner for something it is watching
 		const preening = p.act?.kind === 'preen';
-		const slack = p.heed > 0 ? 0.6 : 1;
-		if (!preening && abs(wrap(p.gaze.yaw - p.facing)) > slack) p.facing = inView(p.gaze.yaw);
+		if (!preening && abs(wrap(p.gaze.yaw - p.facing)) > 1) p.facing = inView(p.gaze.yaw);
 		p.yaw = turnInView(p.yaw, p.facing, 3, dt);
 		const breathing = 0.03 * sin(clock * 1.9 + p.breath);
 		p.crouch = ease(p.crouch, crouch + breathing, 10, dt);
@@ -284,44 +287,15 @@ export function createColony(land, rnd) {
 
 	const update = {
 		perched(p, dt) {
-			const { dx, dy, far, unit } = reach(p);
 			p.staying -= dt;
 
-			// Near the pointer a bird watches it. The one the pointer rests on grows
-			// restless and then goes; left alone again first, it soon settles.
-			const noticed = attentive() ? smooth(40, 14, far) : 0;
+			// A bird near the pointer is more alert: it stands a little taller and looks
+			// about more. The one the pointer rests on grows restless and then goes;
+			// left alone again first, it soon settles.
+			const noticed = attentive() ? smooth(40, 14, reach(p).far) : 0;
 			p.stir = clamp(p.stir + (p === held ? dt / p.patience : -dt / 1.5), 0, 1);
 			if (p.stir >= 1) return takeOff(p);
 
-			// Watching: after a beat the head turns to the pointer and follows it,
-			// with a look away now and then so it never stares, and a tilt of the
-			// head if the pointer holds still.
-			const watching = noticed > 0.1 && !p.act;
-			if (!watching) {
-				p.heed = 0;
-				p.aside = false;
-			} else {
-				if (p.heed === 0) {
-					p.glance = 2.5 + rnd() * 3.5;
-					p.cock = (rnd() < 0.5 ? -1 : 1) * (0.2 + rnd() * 0.2);
-				}
-				p.heed += dt;
-				if ((p.glance -= dt) <= 0) {
-					p.aside = !p.aside;
-					p.glance = p.aside ? 0.5 + rnd() * 0.8 : 2.5 + rnd() * 3.5;
-					if (p.aside) p.gaze = lookOutToSea(p);
-				}
-				if (!p.aside && p.heed > p.nerve) {
-					const eyeline = 24 * unit;
-					p.gaze = {
-						yaw: atan2(-eyeline, dx),
-						pitch: clamp(atan2(-dy, hypot(dx, eyeline)) * 0.6, -0.4, 0.5),
-						tilt: pointer.quiet > 0.7 ? p.cock : 0
-					};
-				}
-			}
-
-			// alert birds stand a little taller
 			let crouch = -0.08 * noticed - 0.2 * smooth(0.2, 0.8, p.stir);
 			let open = 0;
 			const act = p.act;
@@ -356,11 +330,7 @@ export function createColony(land, rnd) {
 					p.hop = p.sway = 0;
 					if (act.kind === 'preen') p.gaze = lookOutToSea(p);
 				}
-			} else if (watching) {
-				// too interested to preen, but a restless one may still hop or stretch
-				if (rnd() < 0.6 * p.stir * dt)
-					begin(p, rnd() < 0.6 ? 'hop' : 'stretch', rnd() < 0.6 ? 0.6 : 1.3);
-			} else if ((p.idle -= dt) <= 0) {
+			} else if ((p.idle -= dt * (1 + 2 * noticed)) <= 0) {
 				fidget(p);
 			}
 			if (!open) wings(p, 0, 0, 6, dt);

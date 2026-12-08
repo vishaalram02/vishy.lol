@@ -89,6 +89,126 @@ const CREASE = [
 ].map(onHead);
 const GAPE = onHead([0.3, -0.42]);
 
+/** How hard the wings are working: 0 folded or held still, 1 in full beat. */
+const effort = (pose) => min(1, pose.amp * 1.6) * pose.spread;
+
+// Adds a closed, rounded outline pulled toward `points` to the current path; a
+// point given twice makes a corner.
+function outline(ctx, points) {
+	const n = points.length;
+	for (let i = 0; i <= n; i++) {
+		const a = points[(i + n - 1) % n];
+		const b = points[i % n];
+		const mx = (a[0] + b[0]) / 2;
+		const my = (a[1] + b[1]) / 2;
+		if (i === 0) ctx.moveTo(mx, my);
+		else ctx.quadraticCurveTo(a[0], a[1], mx, my);
+	}
+	ctx.closePath();
+}
+
+// One wing (k: which side, 1 or -1) as outlines in the bird's own space. It is two
+// bones, arm and hand. The hand trails the arm through the beat and folds back on
+// the way up, which is what makes a wingbeat look like one and not like a paddle.
+function wingShape(pose, { F, U, S }, k) {
+	const open = pose.spread;
+	const working = effort(pose);
+	// the downstroke takes a little longer than the recovery
+	const phase = pose.beat + 0.25 * sin(pose.beat);
+	const rising = max(0, cos(phase - 0.3)) * working;
+	const armAngle = pose.mean + pose.amp * sin(phase);
+	const handAngle = pose.mean + pose.amp * 1.5 * sin(phase - 0.7);
+	// the stroke goes down and forward, then up and back
+	const reach = -0.1 * sin(phase) * working;
+	const armOpen = unit(combo(S, k * cos(armAngle), U, sin(armAngle), F, reach - 0.04));
+	const handOpen = unit(
+		combo(S, k * cos(handAngle), U, sin(handAngle), F, reach - 0.2 - 0.38 * rising)
+	);
+	// folded, it lies along the flank with its tip in over the rump
+	const arm = unit(between(unit(combo(F, -0.5, U, -0.45, S, 0.2 * k)), armOpen, open));
+	const hand = unit(between(unit(combo(F, -0.95, U, -0.1, S, -0.2 * k)), handOpen, open));
+	const shoulder = combo(F, 0.15, U, 0.13, S, lerp(0.27, 0.17, open) * k);
+	const wrist = add(shoulder, scale(arm, lerp(0.1, 0.28, open)));
+	const span = lerp(0.56, 0.5 * (1 - 0.22 * rising), open);
+
+	// the blade lies fore-and-aft across each bone, and twists through the
+	// stroke: leading edge down as it pushes, up as it recovers, the hand most
+	const twist = 0.3 * cos(phase) * working;
+	const chord = (bone, pitch) => {
+		let across = add(F, scale(bone, -dot(F, bone)));
+		// (a bone pointing fore-and-aft has no such direction: lean on up instead)
+		across = add(across, scale(U, 0.3 * smooth(0.6, 0.2, hypot(...across))));
+		across = unit(between(U, unit(across), open));
+		return add(scale(across, cos(pitch)), scale(unit(cross(bone, across)), sin(pitch) * k));
+	};
+	const inner = chord(arm, twist * 0.6);
+	const outer = chord(hand, twist * 1.3);
+	const root = lerp(0.2, 0.22, open); // depth of the blade behind the bone
+	const deep = lerp(0.14, 0.18, open);
+	const at = (from, bone, along, across, depth) =>
+		add(from, add(scale(bone, along), scale(across, depth)));
+	const tip = at(wrist, hand, span, outer, -0.03);
+	// narrow and pointed; the front edge, shared with the band of small
+	// feathers that lies over the bones
+	const front = [
+		at(shoulder, arm, 0, inner, -root),
+		at(shoulder, arm, 0, inner, 0.07),
+		at(wrist, hand, 0, outer, 0.085),
+		at(wrist, hand, span * 0.62, outer, 0.055)
+	];
+	return {
+		front,
+		blade: [
+			...front,
+			tip,
+			tip,
+			at(wrist, hand, span * 0.6, outer, -deep * 0.72),
+			at(wrist, hand, 0.02, outer, -deep * 1.08)
+		],
+		coverts: [
+			...front,
+			at(wrist, hand, span * 0.4, outer, -deep * 0.25),
+			at(wrist, hand, 0, outer, -deep * 0.5)
+		],
+		// the way its upper side faces
+		upper: cross(hand, outer)
+	};
+}
+
+/**
+ * Traces the shadow a puffin throws straight down onto level water at (x, y): its
+ * own outline seen from above, wings and all. We look across the water at a low
+ * angle, so the shadow is `flat` times as deep as it is wide.
+ */
+export function traceShadow(ctx, pose, x, y, flat) {
+	const frame = axes(pose.yaw, pose.pitch, pose.roll);
+	const { F, S } = frame;
+	// every part is wound the same way round, so that they merge where they overlap
+	const part = (shape) => {
+		const points = shape.map((v) => [x + v[0] * pose.size, y - v[2] * flat * pose.size]);
+		const turn = points.reduce((sum, p, i) => {
+			const q = points[(i + 1) % points.length];
+			return sum + p[0] * q[1] - q[0] * p[1];
+		}, 0);
+		outline(ctx, turn < 0 ? points.reverse() : points);
+	};
+	ctx.beginPath();
+	// bill to tail
+	const body = [
+		[0.62, 0],
+		[0.45, 0.19],
+		[0.1, 0.3],
+		[-0.36, 0.15],
+		[-0.62, 0.11],
+		[-0.62, -0.11],
+		[-0.36, -0.15],
+		[0.1, -0.3],
+		[0.45, -0.19]
+	];
+	part(body.map(([along, across]) => combo(F, along, S, across, F, 0)));
+	for (const k of [1, -1]) part(wingShape(pose, frame, k).blade);
+}
+
 /**
  * Draws one puffin. It is a small jointed model (body, head, bill, two-part
  * wings, legs) posed in 3D and projected flat, so standing, turning, flapping
@@ -106,8 +226,9 @@ const GAPE = onHead([0.3, -0.42]);
  */
 export function drawPuffin(ctx, pose, ink) {
 	const { size, light, beat } = pose;
-	const { F, U, S } = axes(pose.yaw, pose.pitch, pose.roll);
-	const working = min(1, pose.amp * 1.6) * pose.spread;
+	const frame = axes(pose.yaw, pose.pitch, pose.roll);
+	const { F, U, S } = frame;
+	const working = effort(pose);
 	const x = pose.x;
 	// the body rides the wingbeat: lifted by the downstroke, sinking on the recovery
 	const y = pose.y + 0.035 * size * cos(beat) * working;
@@ -144,19 +265,9 @@ export function drawPuffin(ctx, pose, ink) {
 		ctx.rect(x - 1.3 * size, y - 1.3 * size, 2.6 * size, 2.6 * size);
 		shape();
 	};
-	// A closed, rounded outline pulled toward `points`; one given twice makes a corner.
 	const loop = (points) => {
-		const n = points.length;
 		ctx.beginPath();
-		for (let i = 0; i <= n; i++) {
-			const a = points[(i + n - 1) % n];
-			const b = points[i % n];
-			const mx = (a[0] + b[0]) / 2;
-			const my = (a[1] + b[1]) / 2;
-			if (i === 0) ctx.moveTo(mx, my);
-			else ctx.quadraticCurveTo(a[0], a[1], mx, my);
-		}
-		ctx.closePath();
+		outline(ctx, points);
 	};
 	// Fill or stroke the current path, leaving the canvas opaque again afterwards.
 	const fill = (colour, alpha = 1, rule = 'nonzero') => {
@@ -212,72 +323,16 @@ export function drawPuffin(ctx, pose, ink) {
 		ctx.closePath();
 	};
 
-	// Each wing is two bones, arm and hand. The hand trails the arm through the
-	// beat and folds back on the way up, which is what makes a wingbeat look like
-	// one and not like a paddle.
 	function wing(k, alpha) {
-		const open = pose.spread;
-		// the downstroke takes a little longer than the recovery
-		const phase = beat + 0.25 * sin(beat);
-		const rising = max(0, cos(phase - 0.3)) * working;
-		const armAngle = pose.mean + pose.amp * sin(phase);
-		const handAngle = pose.mean + pose.amp * 1.5 * sin(phase - 0.7);
-		// the stroke goes down and forward, then up and back
-		const reach = -0.1 * sin(phase) * working;
-		const armOpen = unit(combo(S, k * cos(armAngle), U, sin(armAngle), F, reach - 0.04));
-		const handOpen = unit(
-			combo(S, k * cos(handAngle), U, sin(handAngle), F, reach - 0.2 - 0.38 * rising)
-		);
-		// folded, it lies along the flank with its tip in over the rump
-		const arm = unit(between(unit(combo(F, -0.5, U, -0.45, S, 0.2 * k)), armOpen, open));
-		const hand = unit(between(unit(combo(F, -0.95, U, -0.1, S, -0.2 * k)), handOpen, open));
-		const shoulder = combo(F, 0.15, U, 0.13, S, lerp(0.27, 0.17, open) * k);
-		const wrist = add(shoulder, scale(arm, lerp(0.1, 0.28, open)));
-		const span = lerp(0.56, 0.5 * (1 - 0.22 * rising), open);
-
-		// the blade lies fore-and-aft across each bone, and twists through the
-		// stroke: leading edge down as it pushes, up as it recovers, the hand most
-		const twist = 0.3 * cos(phase) * working;
-		const chord = (bone, pitch) => {
-			let across = add(F, scale(bone, -dot(F, bone)));
-			// (a bone pointing fore-and-aft has no such direction: lean on up instead)
-			across = add(across, scale(U, 0.3 * smooth(0.6, 0.2, hypot(...across))));
-			across = unit(between(U, unit(across), open));
-			return add(scale(across, cos(pitch)), scale(unit(cross(bone, across)), sin(pitch) * k));
-		};
-		const inner = chord(arm, twist * 0.6);
-		const outer = chord(hand, twist * 1.3);
-		const root = lerp(0.2, 0.22, open); // depth of the blade behind the bone
-		const deep = lerp(0.14, 0.18, open);
-		const at = (from, bone, along, across, depth) =>
-			to(add(from, add(scale(bone, along), scale(across, depth))));
-		const tip = at(wrist, hand, span, outer, -0.03);
-		// narrow and pointed; the front edge, shared with the band of small
-		// feathers that lies over the bones
-		const front = [
-			at(shoulder, arm, 0, inner, -root),
-			at(shoulder, arm, 0, inner, 0.07),
-			at(wrist, hand, 0, outer, 0.085),
-			at(wrist, hand, span * 0.62, outer, 0.055)
-		];
-		loop([
-			...front,
-			tip,
-			tip,
-			at(wrist, hand, span * 0.6, outer, -deep * 0.72),
-			at(wrist, hand, 0.02, outer, -deep * 1.08)
-		]);
+		const { front, blade, coverts, upper } = wingShape(pose, frame, k);
+		loop(blade.map(to));
 		// (outlined, so a wing seen edge-on is still a wing and not a hairline)
 		stroke(ink.dark, max(0.8, 0.03 * size), alpha);
-		fill(plumage(...front[2], 0.5 * size), alpha);
+		fill(plumage(...to(front[2]), 0.5 * size), alpha);
 		// seen from below it is paler
-		const under = smooth(-0.25, 0.25, away(cross(hand, outer)) * k) * open;
+		const under = smooth(-0.25, 0.25, away(upper) * k) * pose.spread;
 		if (under > 0) fill(ink.underwing, 0.9 * under * alpha);
-		loop([
-			...front,
-			at(wrist, hand, span * 0.4, outer, -deep * 0.25),
-			at(wrist, hand, 0, outer, -deep * 0.5)
-		]);
+		loop(coverts.map(to));
 		if (under > 0.5) fill(ink.cheek, (2 * under - 1) * 0.3 * alpha);
 		else fill(ink.sheen, (1 - 2 * under) * 0.45 * alpha);
 	}

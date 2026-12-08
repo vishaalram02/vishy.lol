@@ -1,7 +1,7 @@
 import { inks } from '../palette.js';
 import { createColony } from './colony.js';
 import { buildLandscape } from './landscape.js';
-import { drawPuffin } from './puffin.js';
+import { drawPuffin, traceShadow } from './puffin.js';
 import { clamp, mulberry32, smooth } from './rand.js';
 
 const { sin, cos, abs, hypot, exp, PI } = Math;
@@ -267,17 +267,29 @@ export function createWorld(W, H, { seed = 4, night = false, words } = {}) {
 		ctx.globalAlpha = 1;
 	}
 
-	// A bird in the air lays a faint shadow on the water under it: small and dark when
-	// it skims the waves, wide and nearly gone from high up. With the orb down there
-	// is nothing to cast one.
+	// A bird in the air throws its shadow on the water under it, wings beating: sharp
+	// and dark when it skims the waves, soft and nearly gone from high up. With the
+	// orb down there is nothing to cast one.
 	function drawShadows(ctx, ink, poses) {
+		// A canvas only blurs the shadow it gives a shape, so each outline is drawn far
+		// above the picture and its shadow thrown back down into place. Throw and blur
+		// are measured in the canvas's own pixels.
+		const sharpness = ctx.getTransform().a;
+		const aloft = 2 * H;
+		ctx.save();
+		ctx.shadowColor = ink.depth;
+		ctx.shadowOffsetY = aloft * sharpness;
 		for (const pose of poses) {
 			const water = land.waterAt(pose.size / land.bird);
 			const height = Math.max(0, water - pose.y) / pose.size; // in body lengths
-			const strength = (0.5 * (1 - pose.gear) * orbUp()) / (1 + 0.07 * height);
-			const half = pose.size * (1.2 + 0.07 * height);
-			if (strength > 0) glow(ctx, ink, 'depth', pose.x, water, half, half * 0.24, strength);
+			const strength = (0.34 * (1 - pose.gear) * orbUp()) / (1 + 0.06 * height);
+			if (strength <= 0) continue;
+			ctx.globalAlpha = strength;
+			ctx.shadowBlur = (0.035 + 0.009 * height) * pose.size * sharpness;
+			traceShadow(ctx, pose, pose.x, water - aloft, 0.36);
+			ctx.fill();
 		}
+		ctx.restore();
 	}
 
 	function drawShore(ctx, ink) {

@@ -10,8 +10,8 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			// unknown paths get a page that shows +error.svelte, not the host's bare 404
-			adapter: adapter({ fallback: '404.html' })
+			// no options: on Vercel the adapter then writes the output Vercel expects
+			adapter: adapter()
 		})
 	]
 });

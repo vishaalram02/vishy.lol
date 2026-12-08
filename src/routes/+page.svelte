@@ -8,8 +8,9 @@
 		<h1>hi, i'm vishy.</h1>
 		<p>
 			i left <a href={resolve('/classes')}>MIT</a> and now i'm building
-			<a href="https://polarbrowser.com" target="_blank" rel="noreferrer">Polar</a>, a new way to
-			work. i'm interested in human-centered systems and technology.
+			<a href="https://polarbrowser.com" target="_blank" rel="noreferrer">Polar</a>, where i think
+			about what work will look like a year from now. i'm interested in human-centered systems and
+			technology.
 		</p>
 		<p>
 			before that i worked on RL infra at

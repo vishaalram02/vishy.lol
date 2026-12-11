@@ -119,7 +119,14 @@
 		</button>
 		<p id="placard" role="tooltip">
 			<span class="title">puffins on a cliff</span>
-			inspired by my trip to Iceland hiking the Laugavegur trail
+			inspired by my trip to Iceland hiking the
+			<a
+				href="https://www.fi.is/en/hiking-trails/trails/view/laugavegur"
+				target="_blank"
+				rel="noreferrer"
+			>
+				Laugavegur trail
+			</a>
 			<span class="made">
 				this site was made with
 				<span class="pair">

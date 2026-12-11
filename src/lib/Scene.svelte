@@ -10,6 +10,7 @@
 	let canvas;
 	let text;
 	let retheme;
+	let sun = $state(null); // where the orb is in the picture, once there is one
 
 	onMount(() => {
 		const ctx = canvas.getContext('2d');
@@ -36,6 +37,7 @@
 			canvas.height = height * sharpness;
 			ctx.setTransform(sharpness, 0, 0, sharpness, 0, 0);
 			world = createWorld(width, height, { night: theme.night, words, now: Date.now() + shift });
+			sun = world.orb;
 			world.draw(ctx);
 		}
 
@@ -56,10 +58,7 @@
 		const leave = () => world.leave();
 		function press(event) {
 			if (event.target.closest('a, button')) return;
-			const [x, y] = pointAt(event);
-			const { orb } = world;
-			if (Math.hypot(x - orb.x, y - orb.y) <= orb.r) theme.toggle();
-			else world.press(x, y);
+			world.press(...pointAt(event));
 		}
 
 		const resizing = new ResizeObserver(build);
@@ -98,6 +97,18 @@
 	<div class="words" bind:this={text}>
 		{@render children()}
 	</div>
+	<!-- The sun is the switch between day and night: a button laid over it. -->
+	{#if sun}
+		<button
+			class="sun"
+			type="button"
+			aria-label="switch between day and night"
+			style:left="{sun.x - sun.r}px"
+			style:top="{sun.y - sun.r}px"
+			style:width="{2 * sun.r}px"
+			onclick={theme.toggle}
+		></button>
+	{/if}
 	<div class="placard">
 		<button type="button" aria-label="about this picture" aria-describedby="placard">
 			<svg viewBox="0 0 17 17" fill="none" stroke="currentColor" aria-hidden="true">
@@ -145,7 +156,23 @@
 		bottom: var(--inset);
 	}
 
-	button {
+	.sun {
+		position: absolute;
+		aspect-ratio: 1;
+		padding: 0;
+		border: 0;
+		border-radius: 50%;
+		background: none;
+		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	.sun:focus-visible {
+		outline: 1px solid var(--text);
+		outline-offset: 4px;
+	}
+
+	.placard button {
 		display: block;
 		/* a comfortable target around a small mark */
 		margin: -12px;
@@ -186,11 +213,11 @@
 		color: var(--text);
 	}
 
-	button:is(:hover, :focus) {
+	.placard button:is(:hover, :focus) {
 		opacity: 1;
 	}
 
-	button:is(:hover, :focus) + [role='tooltip'] {
+	.placard button:is(:hover, :focus) + [role='tooltip'] {
 		opacity: 1;
 		visibility: visible;
 	}

@@ -20,16 +20,9 @@
 			infra at <a href="https://drw.com" target="_blank" rel="noreferrer">DRW</a>.
 		</p>
 		<p>
-			here are some <a href={resolve('/projects')}>things</a> i've made. otherwise i'm
+			otherwise i'm
 			<a href="https://www.strava.com/athletes/107723971" target="_blank" rel="noreferrer">
 				biking
-			</a>,
-			<a
-				href="https://www.goodreads.com/user/show/135129343-vishaal-ram"
-				target="_blank"
-				rel="noreferrer"
-			>
-				reading
 			</a>, listening to
 			<a
 				href="https://open.spotify.com/user/b1xck719vtjwh2saj01gxftku"

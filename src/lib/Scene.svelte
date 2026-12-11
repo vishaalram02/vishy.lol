@@ -57,7 +57,7 @@
 		const move = (event) => world.move(...pointAt(event));
 		const leave = () => world.leave();
 		function press(event) {
-			if (event.target.closest('a, button')) return;
+			if (event.target.closest('a, button, .placard')) return;
 			world.press(...pointAt(event));
 		}
 
@@ -118,8 +118,14 @@
 			</svg>
 		</button>
 		<p id="placard" role="tooltip">
-			<span>puffins on a cliff</span>
+			<span class="title">puffins on a cliff</span>
 			inspired by my trip to Iceland hiking the Laugavegur trail
+			<span class="made">
+				this site was made with
+				<span class="pair">
+					<a href="https://svelte.dev" target="_blank" rel="noreferrer">svelte</a> ❤️
+				</span>
+			</span>
 		</p>
 	</div>
 </div>
@@ -195,7 +201,7 @@
 		right: 0;
 		bottom: calc(100% + 12px);
 		width: max-content;
-		max-width: min(20rem, 100vw - 2 * var(--inset));
+		max-width: min(23rem, 100vw - 2 * var(--inset));
 		padding: 0.7rem 0.9rem;
 		border: 1px solid var(--rule);
 		background: var(--paper);
@@ -205,19 +211,38 @@
 		transition:
 			opacity 0.2s,
 			visibility 0.2s;
-		pointer-events: none;
 	}
 
-	[role='tooltip'] span {
+	/* (so that the pointer can cross from the mark onto the card without leaving both) */
+	[role='tooltip']::after {
+		content: '';
+		position: absolute;
+		inset: 100% 0 auto;
+		height: 14px;
+	}
+
+	.title {
 		display: block;
 		color: var(--text);
 	}
 
-	.placard button:is(:hover, :focus) {
+	.made {
+		display: block;
+		margin-top: 0.5rem;
+	}
+
+	/* (on a narrow screen the heart goes to the next line with the word, not alone) */
+	.pair {
+		white-space: nowrap;
+	}
+
+	/* The card shows while the pointer or the keyboard is on the mark, and stays
+	   while either is on the card itself, so the link in it can be reached. */
+	.placard:is(:hover, :focus-within) button {
 		opacity: 1;
 	}
 
-	.placard button:is(:hover, :focus) + [role='tooltip'] {
+	.placard:is(:hover, :focus-within) [role='tooltip'] {
 		opacity: 1;
 		visibility: visible;
 	}
